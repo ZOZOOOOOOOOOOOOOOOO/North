@@ -87,6 +87,8 @@ foto:["Trocar foto","Change photo","Cambiar foto"],idioma:["Idioma","Language","
 editar:["Editar","Edit","Editar"],apagar:["Apagar","Delete","Borrar"],confirmar:["Confirmar?","Confirm?","¿Confirmar?"],quanto:["Valor (R$)","Amount (R$)","Importe (R$)"],data:["Data","Date","Fecha"],
 oque:["O que você quer alcançar?","What do you want to reach?","¿Qué quieres lograr?"],preencha:["Preencha os campos.","Fill in the fields.","Completa los campos."],
 erro:["Algo deu errado","Something went wrong","Algo salió mal"],ajustar:["Ajustar foto","Adjust photo","Ajustar foto"],zoom:["Zoom","Zoom","Zoom"],arraste:["Arraste para posicionar. Use o controle ou dois dedos para aproximar.","Drag to position. Use the slider or two fingers to zoom.","Arrastra para posicionar. Usa el control o dos dedos para acercar."],
+metas:["Metas","Goals","Metas"],rec:["Recomendação","Recommendation","Recomendación"],semganho:["Informe quanto você ganha e eu calculo quanto investir por mês.","Add your income and I will work out how much to invest each month.","Indica cuánto ganas y calculo cuánto invertir al mes."],
+semrend:["Cálculo simples, sem contar rendimentos.","Simple estimate, investment returns not included.","Cálculo simple, sin contar rendimientos."],reserva:["Reserva mensal","Monthly budget","Reserva mensual"],entendi:["Entendi","Got it","Entendido"],
 mail:["Confira seu e-mail.","Check your email.","Revisa tu correo."]};
 const guardar = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
 let lang; try{ lang = localStorage.getItem("rumo_lang"); }catch(e){}
@@ -102,28 +104,71 @@ const MAIS = "M12 3a9 9 0 100 18 9 9 0 000-18M12 8v8M8 12h8", OK = "M12 3a9 9 0 
 const nome = () => db.perfil.nome || user?.user_metadata?.nome || "";
 const avatar = () => db.perfil.foto?.startsWith("data:image/") ? `<img src="${esc(db.perfil.foto)}" alt="">` : esc((nome()||"?")[0].toUpperCase());
 const dia = d => d ? new Date(d+"T12:00").toLocaleDateString(lang) : "—";
-const topo = () => `<div class="row"><button class="pill" data-acao="menu" aria-label="${T("menu")}">${ic("M5 7h14M5 12h14M5 17h14")}</button><button class="pill" data-tab="conta" aria-label="${T("conta")}" data-avatar>${avatar()}</button></div>`;
+const topo = () => `<div class="row"><strong class="marca">North</strong><button class="pill" data-tab="conta" aria-label="${T("conta")}" data-avatar>${avatar()}</button></div>`;
 const cartao = m => `<button class="card goal" data-meta="${esc(m.id)}" data-nome="${esc(m.nome.toLowerCase())}"><div class="row line"><strong>${esc(m.nome)}</strong><small>${T("mais")}</small></div>
   <div class="row" style="margin-top:8px"><small>${T("prog")}</small><small>${Math.floor(m.pct)}%</small></div><div class="bar"><i style="width:${m.pct}%"></i></div>
   <div class="three"><div><small>${T("meta")}</small><br>${brl(m.alvo)}</div><div><small>${T("tem")}</small><br>${brl(m.tem)}</div><div><small>${T("prazo")}</small><br>${dia(m.prazo)}</div></div></button>`;
 
+// ---------- recomendação ----------
+const mesesAte = d => { const [y,m] = d.split("-").map(Number), a = new Date(); return Math.max(1,(y-a.getFullYear())*12 + m-1-a.getMonth()); };
+const mesAno = n => { const a = new Date(); return new Date(a.getFullYear(), a.getMonth()+n, 1).toLocaleDateString(lang,{month:"long",year:"numeric"}); };
+const L3 = (pt,en,es) => [pt,en,es][LANGS.indexOf(lang)];
+function analisar(m){
+  const g = Number(db.perfil.ganho)||0, P = plano();
+  const outras = P.metas.filter(x => x.id!==m.id && x.falta);
+  const falta = Math.max(0, m.alvo - (P.metas.find(x=>x.id===m.id)?.tem || 0));
+  const usado = outras.reduce((s,x)=>s+(x.meses?x.separar:0),0), livre = Math.max(0, P.reserva-usado);
+  const pc = v => Math.ceil(v/g*100 - 1e-9), R = v => `<b>${brl(v)}</b>`;
+  if (!falta) return {cor:"ok", txt:L3("Meta concluída. Parabéns!","Goal reached. Congratulations!","Meta cumplida. ¡Felicidades!")};
+  if (m.prazo && m.prazo < hoje()) return {cor:"alerta", txt:L3(`A data limite já passou. Escolha uma nova data; ainda faltam ${R(falta)}.`,`The deadline has passed. Pick a new date; ${R(falta)} still to go.`,`La fecha límite ya pasó. Elige otra; todavía faltan ${R(falta)}.`)};
+  const meses = m.prazo ? mesesAte(m.prazo) : 0, preciso = meses ? falta/meses : 0;
+  if (!g) return {cor:"atencao", txt:(meses ? L3(`Separe ${R(preciso)} por mês para chegar no prazo. `,`Set aside ${R(preciso)} a month to meet the deadline. `,`Aparta ${R(preciso)} al mes para llegar a tiempo. `) : "") + T("semganho")};
+  if (meses && preciso <= livre+.01) return {cor:"ok", txt:L3(`Invista ${R(preciso)} por mês (${pc(preciso)}% do seu ganho). Cabe na sua reserva e você chega no prazo.`,`Invest ${R(preciso)} a month (${pc(preciso)}% of your income). It fits your budget and you meet the deadline.`,`Invierte ${R(preciso)} al mes (${pc(preciso)}% de tu ingreso). Cabe en tu reserva y llegas a tiempo.`)};
+  if (meses && pc(preciso+usado) <= 30) return {cor:"atencao", txt:L3(`Invista ${R(preciso)} por mês. Para caber, aumente sua reserva para ${pc(preciso+usado)}% do ganho.`,`Invest ${R(preciso)} a month. To fit it, raise your budget to ${pc(preciso+usado)}% of income.`,`Invierte ${R(preciso)} al mes. Para que quepa, sube tu reserva al ${pc(preciso+usado)}% del ingreso.`)};
+  const parte = meses ? livre : livre/(outras.filter(x=>!x.meses).length+1);
+  const valor = Math.min(falta, parte >= g*.05 ? parte : g*.1), n = Math.ceil(falta/valor);
+  const extra = valor > livre+.01 ? L3(` Sua reserva atual já está comprometida, então ajuste-a para ${pc(valor+usado)}%.`,` Your current budget is already committed, so raise it to ${pc(valor+usado)}%.`,` Tu reserva actual ya está comprometida; súbela al ${pc(valor+usado)}%.`) : "";
+  if (meses) return {cor:"alerta", txt:L3(`No prazo atual seriam ${R(preciso)} por mês (${pc(preciso)}% do ganho), o que aperta demais. Recomendo ${R(valor)} por mês e mudar o prazo para ${mesAno(n)}.`,`The current deadline needs ${R(preciso)} a month (${pc(preciso)}% of income), which is too tight. I suggest ${R(valor)} a month and moving the deadline to ${mesAno(n)}.`,`El plazo actual exige ${R(preciso)} al mes (${pc(preciso)}% del ingreso), demasiado. Recomiendo ${R(valor)} al mes y mover el plazo a ${mesAno(n)}.`) + extra};
+  return {cor:"ok", txt:L3(`Invista ${R(valor)} por mês: você alcança essa meta em ${n} ${n>1?"meses":"mês"} (${mesAno(n)}).`,`Invest ${R(valor)} a month: you reach this goal in ${n} ${n>1?"months":"month"} (${mesAno(n)}).`,`Invierte ${R(valor)} al mes: alcanzas la meta en ${n} ${n>1?"meses":"mes"} (${mesAno(n)}).`) + extra};
+}
+const dica = (m, titulo) => { const a = analisar(m); return `<div class="rec ${a.cor}"><small>${esc(titulo||T("rec"))}</small><p>${a.txt}</p></div>`; };
+
+// ---------- abas ----------
+const ABAS = ["inicio","metas","plano","conta"];
+function marcar(i = ABAS.indexOf(tab)){
+  const n = $("#abas"); n.style.setProperty("--i", i);
+  n.querySelectorAll("button").forEach((b,k) => { b.classList.toggle("ativa", k===Math.round(i)); b.setAttribute("aria-current", k===Math.round(i) ? "page" : "false"); b.querySelector("small").textContent = T(ABAS[k]); });
+}
+function ir(t){
+  const de = ABAS.indexOf(tab), para = ABAS.indexOf(t); tab = t; fechar(); render();
+  if (de !== para){ scrollTo(0,0); entrar(para>de ? 1 : -1); }
+}
+
 function render(){
-  document.documentElement.lang = lang;
+  document.documentElement.lang = lang; $("#abas").hidden = true;
   if (cloud ? !user : !teste) return telaLogin();
   if (!pronto){ $("#app").innerHTML = ""; return; }
+  $("#abas").hidden = false; marcar();
   const P = plano(), falta = P.metas.reduce((s,m)=>s+m.falta,0), mes = P.metas.reduce((s,m)=>s+m.noMes,0);
   const lista = P.metas.length ? P.metas.map(cartao).join("") : `<div class="card">${T("vazio")}</div>`;
+  const destaque = P => {
+    if (!db.perfil.ganho) return `<button class="card" data-acao="ganho"><strong>${T("meuganho")}</strong><br><small>${T("semganho")}</small></button>`;
+    const m = P.metas.filter(m=>m.falta).sort((a,b)=>(a.prazo||"9999").localeCompare(b.prazo||"9999"))[0];
+    return m ? dica(m, T("rec")+": "+m.nome) : "";
+  };
   const tile = (acao,d,a,b,c) => `<button ${acao} style="color:${c}">${ic(d)}<span><small>${a}</small><br>${b}</span></button>`;
   const telas = {
     inicio: () => `<div class="two"><section><div class="hero grad">${topo()}<h1 style="margin:22px 0 18px">${T("ola")}<b>${esc(nome())}</b></h1><div class="card" style="color:#fff"><small style="color:var(--mut)">${T("falta")}</small><div class="value">${brl(falta)}</div></div></div>
-      <div class="card"><div class="row line"><span>${T("guardado")}</span><strong>${brl(mes)}</strong></div><div class="row line"><span>${T("separar")}</span><strong>${brl(P.total)}</strong></div></div></section>
+      <div class="card"><div class="row line"><span>${T("guardado")}</span><strong>${brl(mes)}</strong></div><div class="row line"><span>${T("separar")}</span><strong>${brl(P.total)}</strong></div></div>${destaque(P)}</section>
       <section><div class="tiles">${tile('data-acao="guardar"',MAIS,T("add"),T("dep"),"#f3f1a6")}${tile('data-acao="nova"',OK,T("add"),T("meta"),"#d3dfd2")}${tile('data-tab="plano"',CAL,T("ver"),T("plano"),"#cfd3f0")}</div>
       <div class="card"><h2 style="margin:0">${T("rel")}</h2><div class="cols">${P.metas.slice(0,5).map((m,i)=>`<div>${Math.floor(m.pct)}%<i style="height:${m.pct*.7}px;background:${COR[i]}"></i></div>`).join("")}</div>
       <div class="legend">${P.metas.slice(0,5).map((m,i)=>`<span><i style="background:${COR[i]}"></i>${esc(m.nome)}</span>`).join("") || T("vazio")}</div></div></section></div>`,
     metas: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("minhas")}</h1><button class="new grad" data-acao="nova">${ic(MAIS)}<small>${T("add")}</small><br><strong style="font-size:19px">${T("nova")}</strong></button><h2>${T("lista")}</h2><input id="busca" placeholder="${T("buscar")}" value="${esc(busca)}"><div class="two">${lista}</div>`,
-    plano: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("plano")}</h1><div class="new grad"><small>${T("separar")}</small><div class="value">${brl(P.total)}</div></div>
-      ${P.comPrazo>P.reserva+.01 && P.reserva?`<div class="card" style="color:#f3f1a6">${T("aviso")}</div>`:""}${P.metas.filter(m=>m.falta).map(m=>`<div class="card row"><span>${esc(m.nome)}<br><small>${dia(m.prazo)}</small></span><strong>${brl(m.sugerido)}</strong></div>`).join("")}<button class="btn" data-acao="ganho">${T("meuganho")}</button>`,
-    conta: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><div class="login"><div class="new grad" style="text-align:center"><div class="avatar-grande">${avatar()}</div><label class="alt" style="display:inline-block;width:auto;background:#1b1b1b;color:#fff;padding:9px 16px">${T("foto")}<input id="foto" type="file" accept="image/*" hidden></label>${db.perfil.foto?.startsWith("data:image/") ? ` <button class="alt chip" data-acao="ajustar">${T("ajustar")}</button>` : ""}</div>
+    plano: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("plano")}</h1>
+      <button class="new grad" data-acao="ganho"><span class="row"><span><small>${T("meuganho")}</small><br><strong class="grande">${brl(db.perfil.ganho)}</strong></span><span class="chip">${T("editar")}</span></span>
+      <span class="row resumo"><span><small>${T("reserva")} (${db.perfil.percentual}%)</small><br><b>${brl(P.reserva)}</b></span><span><small>${T("separar")}</small><br><b>${brl(P.total)}</b></span></span></button>
+      ${P.metas.filter(m=>m.falta).map(m=>dica(m, m.nome)).join("") || `<div class="card">${T("vazio")}</div>`}<small class="nota">${T("semrend")}</small>`,
+    conta: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><div class="login"><div class="new grad" style="text-align:center"><div class="avatar-grande">${avatar()}</div><div class="fotos"><label class="alt">${T("foto")}<input id="foto" type="file" accept="image/*" hidden></label>${db.perfil.foto?.startsWith("data:image/") ? `<button class="alt" data-acao="ajustar">${T("ajustar")}</button>` : ""}</div></div>
       <div class="card"><label for="nome">${T("nome")}</label><input id="nome" value="${esc(nome())}">${seletor()}<small>${esc(user?.email||"")}</small><button class="btn" data-acao="perfil">${T("salvar")}</button><button class="alt" data-acao="ganho">${T("meuganho")}</button><button class="alt" data-acao="sair">${T("sair")}</button></div></div>`
   };
   $("#app").innerHTML = telas[tab](); filtrar();
@@ -147,9 +192,19 @@ const abrir = (titulo, campos, fn) => { aoSalvar = fn; mostrar(`<h2 style="margi
 const campo = (id,r,v="",tipo="text") => `<label for="${id}">${r}</label><input id="${id}" type="${tipo}" value="${esc(v)}">`;
 const perfil = mud => gravar("perfil",{...db.perfil, ...(cloud?{user_id:user.id}:{}), ...mud});
 function formMeta(m={}){
-  abrir(T("nova"), campo("mnome",T("oque"),m.nome)+campo("alvo",T("quanto"),m.alvo)+campo("prazo",T("prazo"),m.prazo,"date"), () => {
+  const id = m.id || uid();
+  abrir(T(m.id?"editar":"nova"), campo("mnome",T("oque"),m.nome)+campo("alvo",T("quanto"),m.alvo)+campo("prazo",T("prazo"),m.prazo,"date")+`<div id="previa" aria-live="polite"></div>`, async () => {
     const n=$("#mnome").value.trim(), alvo=num($("#alvo").value);
-    return n && alvo ? gravar("metas",{id:m.id||uid(), nome:n, alvo, prazo:$("#prazo").value||null}) : toast(T("preencha")); });
+    if (!n || !alvo) return toast(T("preencha"));
+    if (await gravar("metas",{id, nome:n, alvo, prazo:$("#prazo").value||null})) recomendar(id);
+    return false; });
+  $("#alvo").inputMode = "decimal";
+  const ver = () => { const alvo = num($("#alvo").value); $("#previa").innerHTML = alvo ? dica({id, alvo, prazo:$("#prazo").value}) : ""; };
+  $("#alvo").oninput = $("#prazo").oninput = ver; ver();
+}
+function recomendar(id){
+  const m = db.metas.find(x=>x.id===id); if (!m) return fechar();
+  mostrar(`<h2 style="margin-top:0">${esc(m.nome)}</h2>${dica(m)}<small class="nota">${T("semrend")}</small>${db.perfil.ganho ? "" : `<button class="btn" data-acao="ganho">${T("meuganho")}</button>`}`);
 }
 function formDep(id){
   if (!db.metas.length) return formMeta();
@@ -157,10 +212,27 @@ function formDep(id){
     const v=num($("#valor").value);
     return v ? gravar("aportes",{id:uid(), meta_id:$("#qual").value, valor:v, data:$("#data").value||hoje()}) : toast(T("preencha")); });
 }
-const formGanho = () => abrir(T("meuganho"), campo("ganho",T("ganho"),db.perfil.ganho||"")+campo("pct",T("pct"),db.perfil.percentual,"number"), () => perfil({ganho:num($("#ganho").value), percentual:Math.min(100,Math.max(0,Math.round($("#pct").value)))}));
+function formGanho(){
+  abrir(T("meuganho"), campo("ganho",T("ganho"),db.perfil.ganho||"")+`<label for="pct">${T("pct")}: <b id="pv"></b></label><input id="pct" type="range" min="0" max="100" step="1" value="${Number(db.perfil.percentual)}">
+    <div class="atalhos">${[10,20,30].map(v=>`<button class="alt" data-pct="${v}">${v}%</button>`).join("")}</div><div id="previa" aria-live="polite"></div>`, async () => {
+    const ok = await perfil({ganho:num($("#ganho").value), percentual:Number($("#pct").value)});
+    if (ok) ir("plano");
+    return ok; });
+  $("#ganho").inputMode = "decimal"; $("#ganho").placeholder = "3.000,00";
+  const ver = () => {
+    const p = Number($("#pct").value); $("#pv").textContent = p+"%";
+    const antes = db.perfil; db.perfil = {...antes, ganho:num($("#ganho").value), percentual:p};
+    const P = plano();
+    $("#previa").innerHTML = db.perfil.ganho ? `<div class="card row resumo"><span>${T("reserva")}</span><strong class="grande">${brl(P.reserva)}</strong></div>` + P.metas.filter(m=>m.falta).map(m=>dica(m,m.nome)).join("") : "";
+    db.perfil = antes;
+  };
+  $("#ganho").oninput = $("#pct").oninput = ver;
+  document.querySelectorAll("[data-pct]").forEach(b => b.onclick = () => { $("#pct").value = b.dataset.pct; ver(); });
+  ver();
+}
 function detalhe(id){
   const m = plano().metas.find(x=>x.id===id);
-  mostrar(`<h2 style="margin-top:0">${esc(m.nome)}</h2><div class="value">${brl(m.falta)}</div><div class="bar"><i style="width:${m.pct}%"></i></div><button class="btn" data-acao="guardar" data-id="${esc(id)}">${T("add")}</button>
+  mostrar(`<h2 style="margin-top:0">${esc(m.nome)}</h2><div class="value">${brl(m.falta)}</div><div class="bar"><i style="width:${m.pct}%"></i></div>${dica(m)}<button class="btn" data-acao="guardar" data-id="${esc(id)}">${T("add")}</button>
   ${db.aportes.filter(a=>a.meta_id===id).map(a=>`<div class="row line"><span>${dia(a.data)} · ${brl(a.valor)}</span><button data-del="aportes" data-id="${esc(a.id)}"><small>${T("apagar")}</small></button></div>`).join("")}
   <button class="alt" data-acao="editar" data-id="${esc(id)}">${T("editar")}</button><button class="alt" data-del="metas" data-id="${esc(id)}">${T("apagar")}</button>`);
 }
@@ -207,12 +279,12 @@ async function ajustarFoto(src, inicio={z:1,x:0,y:0}){
 
 // ---------- animações ----------
 document.addEventListener("pointerdown", e => {
-  const b = e.target.closest("button, label.alt"); if (!b || b.disabled) return;
+  const b = e.target.closest("button, label.alt"); if (!b || b.disabled || b.closest("#abas")) return;
   const r = b.getBoundingClientRect(), o = document.createElement("span"), t = Math.max(r.width,r.height)*2.2;
   o.className = "onda"; o.style.cssText = `width:${t}px;height:${t}px;left:${e.clientX-r.left-t/2}px;top:${e.clientY-r.top-t/2}px`;
   b.append(o); setTimeout(() => o.remove(), 650);
 });
-function entrar(){ const a=$("#app"); a.classList.remove("entra"); void a.offsetWidth; a.classList.add("entra"); clearTimeout(a.t); a.t=setTimeout(()=>a.classList.remove("entra"),700); }
+function entrar(dir){ const a=$("#app"); a.style.setProperty("--dx", dir*48+"px"); a.classList.remove("entra"); void a.offsetWidth; a.classList.add("entra"); clearTimeout(a.t); a.t=setTimeout(()=>a.classList.remove("entra"),700); }
 
 // ---------- eventos ----------
 document.addEventListener("input", e => { if (e.target.id==="busca"){ busca=e.target.value; filtrar(); } });
@@ -234,10 +306,9 @@ document.addEventListener("click", async e => {
   if (e.target.id==="sheet") return fechar();
   const b = e.target.closest("button"); if (!b) return;
   const {tab:t, meta, acao, del, id} = b.dataset;
-  if (t){ const mudou = t!==tab; tab=t; fechar(); render(); scrollTo(0,0); if (mudou) entrar(); }
+  if (t) ir(t);
   else if (meta) detalhe(meta);
   else if (del){ if (!b.dataset.ok){ b.dataset.ok=1; b.textContent=T("confirmar"); return; } fechar(); apagar(del,id); }
-  else if (acao==="menu") mostrar(["inicio","metas","plano","conta"].map(k=>`<button class="alt" data-tab="${k}">${T(k==="metas"?"minhas":k)}</button>`).join(""));
   else if (acao==="nova") formMeta();
   else if (acao==="editar") formMeta(db.metas.find(m=>m.id===id));
   else if (acao==="guardar") formDep(id);
@@ -260,6 +331,34 @@ document.addEventListener("click", async e => {
     if (error) toast(error.message); else if (!data.session) toast(T("mail"));
   }
 });
+
+// ---------- arrastar a barra de abas ----------
+const barraAbas = $("#abas");
+const posicao = e => { const r = barraAbas.getBoundingClientRect(); return Math.max(0, Math.min(3, (e.clientX-r.left-6)/((r.width-12)/4) - .5)); };
+barraAbas.addEventListener("pointerdown", e => { barraAbas.setPointerCapture(e.pointerId); barraAbas.classList.add("arrasta"); marcar(posicao(e)); });
+barraAbas.addEventListener("pointermove", e => { if (barraAbas.classList.contains("arrasta")) marcar(posicao(e)); });
+barraAbas.addEventListener("pointerup", e => { if (!barraAbas.classList.contains("arrasta")) return; barraAbas.classList.remove("arrasta"); ir(ABAS[Math.round(posicao(e))]); });
+barraAbas.addEventListener("pointercancel", () => { barraAbas.classList.remove("arrasta"); marcar(); });
+
+// ---------- deslizar a tela para trocar de aba ----------
+const tela = $("#app"); let toque = null, deslizou = 0;
+const soltar = () => { toque = null; tela.style.transform = tela.style.opacity = ""; };
+tela.addEventListener("pointerdown", e => { toque = e.pointerType!=="mouse" && e.isPrimary && !barraAbas.hidden && !e.target.closest("input,select") ? {x:e.clientX, y:e.clientY, dx:0, on:false} : null; });
+tela.addEventListener("pointermove", e => {
+  if (!toque || !e.isPrimary) return;
+  const x = e.clientX-toque.x, y = e.clientY-toque.y;
+  if (!toque.on){ if (Math.abs(x)<14 || Math.abs(x)<Math.abs(y)*1.4) return; toque.on = true; }
+  const i = ABAS.indexOf(tab), borda = (i===0 && x>0) || (i===3 && x<0);
+  toque.dx = borda ? 0 : x;
+  tela.style.transform = `translateX(${x*(borda?.12:.6)}px)`; tela.style.opacity = 1 - Math.min(.4, Math.abs(toque.dx)/600);
+});
+tela.addEventListener("pointerup", () => {
+  if (!toque) return;
+  const {dx, on} = toque; soltar(); if (on) deslizou = Date.now();
+  if (Math.abs(dx) > 70) ir(ABAS[ABAS.indexOf(tab) + (dx<0 ? 1 : -1)]);
+});
+tela.addEventListener("pointercancel", soltar);
+tela.addEventListener("click", e => { if (Date.now()-deslizou < 100){ e.preventDefault(); e.stopPropagation(); } }, true);
 
 // ---------- início e sincronização ----------
 render();
