@@ -158,3 +158,34 @@ main:has(.entrada){max-width:1044px}
 .aviso-apagar h2{margin:6px 0 8px}
 .aviso-apagar p{color:#c9c9c9}
 .desf{margin-left:14px;font-weight:700;color:#d6336c;padding:2px 4px}
+
+/* campo de data + calendário liquid glass */
+.datacampo{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:50px;padding:0 14px;margin:5px 0 12px;background:#111;border:1px solid #ffffff17;border-radius:16px;text-align:left;font-size:16px;line-height:1}
+.datacampo .v{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.datacampo.vazio .v{color:var(--mut)}
+.datacampo svg{width:20px;height:20px;flex:none;color:var(--mut)}
+.datacampo[aria-expanded=true]{border-color:#ffffff40}.datacampo[aria-expanded=true] svg{color:#f3f1a6}
+.cal{position:relative;margin:-2px 0 14px;padding:14px 12px 12px;border-radius:28px;overflow:hidden;isolation:isolate;background:linear-gradient(150deg,#ffffff26,#ffffff0b 60%,#ffffff14);backdrop-filter:blur(30px) saturate(200%);-webkit-backdrop-filter:blur(30px) saturate(200%);box-shadow:inset 0 1px 0 #ffffff66,inset 0 0 0 1px #ffffff1f,inset 0 -14px 28px #ffffff0a,0 18px 40px #0008;animation:calAbre .42s cubic-bezier(.25,1.2,.4,1);transform-origin:top center}
+.cal::before{content:"";position:absolute;inset:-25%;z-index:-1;background:radial-gradient(38% 38% at 14% 8%,#f3f1a666,transparent),radial-gradient(42% 42% at 92% 96%,#cfd3f077,transparent),radial-gradient(32% 32% at 88% 6%,#eccde155,transparent),radial-gradient(34% 34% at 6% 92%,#d3dfd255,transparent)}
+.cal::after{content:"";position:absolute;inset:0 0 55%;z-index:-1;border-radius:28px 28px 0 0;background:linear-gradient(180deg,#ffffff1f,transparent);pointer-events:none}
+.cal[hidden]{display:none}
+@keyframes calAbre{from{opacity:0;transform:translateY(-8px) scale(.96)}}
+.cal .cab{display:flex;align-items:center;justify-content:space-between;padding:0 2px 8px}
+.cal .cab strong{font-size:17px;font-weight:700;text-transform:capitalize}.cal .cab em{font-style:normal;font-weight:400;color:#ffffffa0}
+.cal .nav{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#ffffff1a;box-shadow:inset 0 1px 0 #ffffff40}
+.cal .nav svg{width:18px;height:18px;stroke-width:2.2}.cal .nav:disabled{opacity:.3}
+.cal .sem,.cal .dias{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+.cal .sem{padding:4px 0 6px;font-size:12px;font-weight:700;color:#ffffff80;text-transform:uppercase}
+.cal .dias{gap:3px 0;touch-action:pan-y;min-height:0}
+.cal .dias.vem-d{animation:vemD .3s cubic-bezier(.2,.8,.2,1)}.cal .dias.vem-e{animation:vemE .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes vemD{from{opacity:0;transform:translateX(18px)}}@keyframes vemE{from{opacity:0;transform:translateX(-18px)}}
+.cal .dia{width:100%;max-width:44px;aspect-ratio:1;margin:auto;border-radius:50%;display:grid;place-items:center;font-size:17px;font-variant-numeric:tabular-nums;color:#fff;overflow:visible}
+.cal .dia.hoje{color:#f3f1a6;font-weight:700}
+.cal .dia.sel{background:var(--grad);color:#171717;font-weight:700;box-shadow:inset 0 1px 0 #fff9,0 6px 16px #0007}
+.cal .dia:disabled{color:#ffffff40;box-shadow:none;background:none}
+.cal button{filter:none;box-shadow:none}.cal .dia.sel{box-shadow:inset 0 1px 0 #fff9,0 6px 16px #0007!important}
+@media(hover:hover){.cal button:hover{transform:none;filter:none;box-shadow:none}.cal .dia:not(:disabled):not(.sel):hover{background:#ffffff1f}}
+.cal .dia:active:not(:disabled){transform:scale(.88)}
+.cal .rap{display:flex;gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid #ffffff1f;overflow-x:auto;scrollbar-width:none}.cal .rap::-webkit-scrollbar{display:none}
+.cal .rap button{flex:none;padding:8px 14px;border-radius:99px;font-size:13px;background:#ffffff1a;box-shadow:inset 0 1px 0 #ffffff40;white-space:nowrap}
+.cal .rap .limpar{color:#ff8f9b;background:#ff5a6a1f}

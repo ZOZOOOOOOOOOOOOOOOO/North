@@ -296,17 +296,59 @@ let saindo;
 const fechar = () => { const f=$("#sheet"); if (!f.classList.contains("on")) return; f.classList.add("out"); clearTimeout(saindo); saindo=setTimeout(()=>f.classList.remove("on","out"),220); };
 const mostrar = (html, sem) => { clearTimeout(saindo); $("#sheet").classList.remove("out"); $("#form").innerHTML = html + (sem ? "" : `<button class="alt" data-acao="fechar">${T("fechar")}</button>`); $("#sheet").classList.add("on"); };
 const abrir = (titulo, campos, fn) => { aoSalvar = fn; mostrar(`<h2 style="margin-top:0">${titulo}</h2>${campos}<button class="btn" data-acao="salvar">${T("salvar")}</button>`); };
+const campoData = (id,r,v="") => `<label for="${id}-btn">${r}</label><input id="${id}" type="hidden" value="${esc(v||"")}">
+  <button type="button" class="datacampo" id="${id}-btn" aria-haspopup="dialog" aria-expanded="false"><span class="v"></span>${ic(CAL)}</button><div class="cal" id="${id}-cal" role="dialog" hidden></div>`;
+// calendário em vidro líquido: no lugar do seletor nativo, para ficar igual em qualquer aparelho
+function ligarData(id){
+  const campo = $("#"+id), btn = $("#"+id+"-btn"), cal = $("#"+id+"-cal");
+  const iso = (y,m,d) => `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  const pv = campo.value ? campo.value.split("-").map(Number) : null, hj0 = new Date();
+  let ano = pv ? pv[0] : hj0.getFullYear(), mes = pv ? pv[1]-1 : hj0.getMonth(), anim = "";
+  const pintaBtn = () => { btn.querySelector(".v").textContent = campo.value ? new Date(campo.value+"T12:00").toLocaleDateString(lang,{day:"numeric",month:"short",year:"numeric"}) : L3("Escolher data","Choose date","Elegir fecha"); btn.classList.toggle("vazio", !campo.value); };
+  const escolher = v => { campo.value = v || ""; pintaBtn(); if (campo.oninput) campo.oninput(); };
+  const mais = n => { const d = new Date(), dia = d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+n); d.setDate(Math.min(dia, new Date(d.getFullYear(),d.getMonth()+1,0).getDate())); return iso(d.getFullYear(),d.getMonth(),d.getDate()); };
+  const desenhar = () => {
+    const hj = hoje(), ini = new Date(ano,mes,1).getDay(), dias = new Date(ano,mes+1,0).getDate(), atual = campo.value;
+    const sem = [...Array(7)].map((_,i) => new Date(2023,11,3+i).toLocaleDateString(lang,{weekday:"narrow"}));
+    const nomeMes = new Date(ano,mes,1).toLocaleDateString(lang,{month:"long"}), podeVoltar = ano*12+mes > hj0.getFullYear()*12+hj0.getMonth();
+    let g = "".padStart(ini,"-").split("").map(() => "<i></i>").join("");
+    for (let d=1; d<=dias; d++){ const v = iso(ano,mes,d);
+      g += `<button type="button" class="dia${v===hj?" hoje":""}${v===atual?" sel":""}" data-d="${v}" ${v<hj?"disabled":""} aria-label="${new Date(v+"T12:00").toLocaleDateString(lang,{dateStyle:"full"})}" ${v===atual?'aria-pressed="true"':""}>${d}</button>`; }
+    cal.innerHTML = `<div class="cab"><button type="button" class="nav" data-nav="-1" aria-label="${L3("Mês anterior","Previous month","Mes anterior")}" ${podeVoltar?"":"disabled"}>${ic("M15 6l-6 6 6 6")}</button>
+      <strong><span>${nomeMes}</span> <em>${ano}</em></strong><button type="button" class="nav" data-nav="1" aria-label="${L3("Próximo mês","Next month","Mes siguiente")}">${ic("M9 6l6 6-6 6")}</button></div>
+      <div class="sem">${sem.map(s=>`<span>${s}</span>`).join("")}</div><div class="dias ${anim}">${g}</div>
+      <div class="rap">${[[1,"1 mês","1 month","1 mes"],[3,"3 meses","3 months","3 meses"],[6,"6 meses","6 months","6 meses"],[12,"1 ano","1 year","1 año"]].map(([n,p,e,s]) => `<button type="button" data-rap="${n}">${L3(p,e,s)}</button>`).join("")}${atual?`<button type="button" class="limpar" data-limpar="1">${L3("Limpar","Clear","Borrar")}</button>`:""}</div>`;
+    anim = "";
+  };
+  const abrirCal = abre => { cal.hidden = !abre; btn.setAttribute("aria-expanded", abre); if (abre){ desenhar(); setTimeout(() => cal.scrollIntoView({block:"nearest",behavior:"smooth"}), 60); } };
+  const ir_ = n => { mes += n; if (mes>11){ mes=0; ano++; } if (mes<0){ mes=11; ano--; } anim = n>0 ? "vem-d" : "vem-e"; desenhar(); };
+  btn.onclick = () => abrirCal(cal.hidden);
+  cal.onclick = e => {
+    const b = e.target.closest("button"); if (!b || b.disabled) return;
+    if (b.dataset.nav) return ir_(Number(b.dataset.nav));
+    if (b.dataset.d || b.dataset.rap || b.dataset.limpar){
+      const v = b.dataset.d || (b.dataset.rap ? mais(Number(b.dataset.rap)) : "");
+      if (v){ const [y,m] = v.split("-").map(Number); ano = y; mes = m-1; }
+      escolher(v); desenhar(); setTimeout(() => abrirCal(false), v ? 220 : 0);
+    }
+  };
+  let x0 = null;
+  cal.onpointerdown = e => { x0 = e.target.closest(".dias") ? e.clientX : null; };
+  cal.onpointerup = e => { if (x0===null) return; const dx = e.clientX-x0; x0 = null; if (Math.abs(dx) > 50) ir_(dx<0 ? 1 : -1); };
+  cal.onpointercancel = () => x0 = null;
+  pintaBtn();
+}
 const campo = (id,r,v="",tipo="text") => `<label for="${id}">${r}</label><input id="${id}" type="${tipo}" value="${esc(v)}">`;
 const perfil = mud => gravar("perfil",{...db.perfil, ...(cloud?{user_id:user.id}:{}), ...mud});
 function formMeta(m={}){
   const id = m.id || uid();
-  abrir(T(m.id?"editar":"nova"), campo("mnome",T("oque"),m.nome)+campo("alvo",T("quanto"),m.alvo)+campo("prazo",T("prazo")+" · "+L3("opcional","optional","opcional"),m.prazo,"date")+`<div id="previa" aria-live="polite"></div>`, async () => {
+  abrir(T(m.id?"editar":"nova"), campo("mnome",T("oque"),m.nome)+campo("alvo",T("quanto"),m.alvo)+campoData("prazo",T("prazo")+" · "+L3("opcional","optional","opcional"),m.prazo)+`<div id="previa" aria-live="polite"></div>`, async () => {
     const n=$("#mnome").value.trim(), alvo=num($("#alvo").value);
     if (!n || !alvo) return toast(T("preencha"));
     const ok = await gravar("metas",{id, nome:n, alvo, prazo:$("#prazo").value||null});
     if (ok) notificar(id);
     return ok; });
-  $("#alvo").inputMode = "decimal";
+  $("#alvo").inputMode = "decimal"; ligarData("prazo");
   const ver = () => { const alvo = num($("#alvo").value); $("#previa").innerHTML = alvo ? dica({id, alvo, prazo:$("#prazo").value}) : ""; };
   $("#alvo").oninput = $("#prazo").oninput = ver; ver();
 }
@@ -391,7 +433,7 @@ async function ajustarFoto(src, inicio={z:1,x:0,y:0}){
 
 // ---------- animações ----------
 document.addEventListener("pointerdown", e => {
-  const b = e.target.closest("button, label.alt"); if (!b || b.disabled || b.closest("#abas")) return;
+  const b = e.target.closest("button, label.alt"); if (!b || b.disabled || b.closest("#abas, .cal")) return;
   const r = b.getBoundingClientRect(), o = document.createElement("span"), t = Math.max(r.width,r.height)*2.2;
   o.className = "onda"; o.style.cssText = `width:${t}px;height:${t}px;left:${e.clientX-r.left-t/2}px;top:${e.clientY-r.top-t/2}px`;
   b.append(o); setTimeout(() => o.remove(), 650);
@@ -417,6 +459,7 @@ document.addEventListener("change", async e => {
 document.addEventListener("click", async e => {
   if (e.target.id==="sheet") return fechar();
   const b = e.target.closest("button"); if (!b) return;
+  if (b.closest(".cal") || b.classList.contains("datacampo")) return; // o calendário cuida dos próprios botões
   if (b.closest("#abas") && e.detail>0) return; // toque/mouse: a barra trata sozinha (pointerup); teclado passa
   const {tab:t, meta, acao, del, id} = b.dataset;
   if (t) ir(t);
