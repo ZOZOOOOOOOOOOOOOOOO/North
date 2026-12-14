@@ -1,0 +1,7 @@
+index.html  página
+style.css   visual
+app.js      funcionamento
+config.js   URL e chave publishable da Supabase
+supabase/banco.sql  banco (já executado; guarde como cópia)
+
+Na Vercel: framework "Other", sem comando de build.

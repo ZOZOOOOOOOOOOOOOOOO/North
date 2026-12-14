@@ -1,0 +1,223 @@
+// Dados da Supabase ficam em config.js
+
+const cloud = !!(SUPABASE_URL && SUPABASE_KEY);
+const sb = cloud && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+let db = {metas:[], aportes:[], perfil:{ganho:0, percentual:20}};
+let user = null, tab = "inicio", canal = null, pronto = false;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const brl = n => Number(n||0).toLocaleString(lang,{style:"currency",currency:"BRL"});
+const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const num = v => { v = String(v).replace(/[^\d.,]/g,""); if (v.includes(",")) v = v.replace(/\./g,"").replace(",","."); else if (!/^\d+\.\d{1,2}$/.test(v)) v = v.replace(/\./g,""); return Number(v)||0; };
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c/4).toString(16));
+function toast(m){ const t=$("#toast"); t.textContent=m; t.style.display="block"; clearTimeout(t.h); t.h=setTimeout(()=>t.style.display="none",3500); }
+
+// ---------- dados ----------
+function salvarLocal(){ try{ localStorage.setItem("rumo", JSON.stringify(db)); }catch(e){} }
+async function carregar(){
+  if (!cloud){ try{ db = JSON.parse(localStorage.getItem("rumo")) || db; }catch(e){} pronto = true; aplicar(); return render(); }
+  const [m,a,p] = await Promise.all([
+    sb.from("metas").select("*").order("created_at"),
+    sb.from("aportes").select("*").order("data",{ascending:false}),
+    sb.from("perfil").select("*").maybeSingle()]);
+  if (m.error || a.error || p.error) return toast(T("erro")+" (SQL / internet)");
+  db = {metas:m.data, aportes:a.data, perfil:p.data || {ganho:0, percentual:20}};
+  pronto = true; aplicar(); render();
+}
+async function gravar(tabela, row){
+  if (cloud){
+    const {error} = await sb.from(tabela).upsert(row);
+    if (error){ toast(T("erro")+": "+error.message); return false; }
+    await carregar();
+  } else {
+    if (tabela === "perfil") db.perfil = row;
+    else { const i = db[tabela].findIndex(x=>x.id===row.id); i<0 ? db[tabela].push(row) : db[tabela][i]=row; }
+    salvarLocal(); render();
+  }
+  return true;
+}
+async function apagar(tabela, id){
+  if (cloud){ const {error} = await sb.from(tabela).delete().eq("id",id); if (error) return toast(T("erro")+": "+error.message); await carregar(); }
+  else { db[tabela] = db[tabela].filter(x=>x.id!==id); if (tabela==="metas") db.aportes = db.aportes.filter(a=>a.meta_id!==id); salvarLocal(); render(); }
+}
+
+// ---------- cálculos ----------
+function plano(){
+  const mes = hoje().slice(0,7), agora = new Date();
+  const reserva = db.perfil.ganho * db.perfil.percentual / 100;
+  const metas = db.metas.map(m => {
+    const ap = db.aportes.filter(a=>a.meta_id===m.id);
+    const tem = ap.reduce((s,a)=>s+Number(a.valor),0);
+    const noMes = ap.filter(a=>a.data.startsWith(mes)).reduce((s,a)=>s+Number(a.valor),0);
+    const base = Math.max(0, m.alvo - (tem - noMes)); // quanto faltava no começo do mês
+    let meses = 0;
+    if (m.prazo){ const [y,mm] = m.prazo.split("-").map(Number); meses = Math.max(1,(y-agora.getFullYear())*12 + mm-1-agora.getMonth()); }
+    return {...m, tem, noMes, base, meses, falta:Math.max(0,m.alvo-tem), pct:Math.min(100, tem/m.alvo*100), separar: meses ? base/meses : 0};
+  });
+  const abertas = metas.filter(m=>m.base>0);
+  const comPrazo = abertas.reduce((s,m)=>s+m.separar,0);
+  const livres = abertas.filter(m=>!m.meses);
+  const sobra = Math.max(0, reserva - comPrazo);
+  livres.forEach(m => m.separar = Math.min(m.base, sobra/livres.length));
+  // se o prazo pede mais do que a reserva, divide a reserva na mesma proporção
+  const fator = comPrazo > reserva && comPrazo ? reserva/comPrazo : 1;
+  abertas.forEach(m => m.sugerido = m.meses ? m.separar*fator : m.separar);
+  return {metas, reserva, comPrazo, total: abertas.reduce((s,m)=>s+m.sugerido,0)};
+}
+
+function aplicar(){ if (LANGS.includes(db.perfil.idioma)) lang = db.perfil.idioma; }
+
+// ---------- idiomas ----------
+const LANGS = ["pt","en","es"];
+const D = {
+ola:["Olá,","Hello,","Hola,"],falta:["Falta para suas metas","Left to reach your goals","Falta para tus metas"],
+guardado:["Guardado este mês","Saved this month","Ahorrado este mes"],separar:["Separar este mês","To set aside this month","Apartar este mes"],
+add:["Adicionar","Add","Agregar"],dep:["Depósito","Deposit","Depósito"],meta:["Meta","Goal","Meta"],nova:["Nova meta","New goal","Nueva meta"],
+ver:["Ver","View","Ver"],plano:["Plano","Plan","Plan"],rel:["Seu progresso","Your progress","Tu progreso"],minhas:["Minhas metas","My goals","Mis metas"],
+lista:["Lista de metas","Goal list","Lista de metas"],mais:["Mais detalhes","More details","Más detalles"],prog:["Progresso","Progress","Progreso"],
+tem:["Guardado","Saved","Ahorrado"],prazo:["Data limite","Deadline","Fecha límite"],vazio:["Crie sua primeira meta.","Create your first goal.","Crea tu primera meta."],
+inicio:["Início","Home","Inicio"],conta:["Conta","Account","Cuenta"],menu:["Menu","Menu","Menú"],buscar:["Buscar meta","Search goals","Buscar meta"],
+ganho:["Quanto você ganha por mês (R$)","Monthly income (R$)","Cuánto ganas al mes (R$)"],pct:["Percentual para as metas","Share for goals (%)","Porcentaje para las metas"],
+meuganho:["Meu ganho","My income","Mi ingreso"],aviso:["Os prazos pedem mais que sua reserva. Aumente o percentual ou estique um prazo.","Deadlines need more than your budget. Raise the share or extend a deadline.","Los plazos piden más que tu reserva. Sube el porcentaje o amplía un plazo."],
+nome:["Nome","Name","Nombre"],email:["E-mail","Email","Correo"],senha:["Senha (mínimo 6)","Password (min. 6)","Contraseña (mín. 6)"],novasenha:["Nova senha","New password","Nueva contraseña"],
+entrar:["Entrar","Sign in","Entrar"],criar:["Criar conta","Create account","Crear cuenta"],esqueci:["Esqueci a senha","Forgot password","Olvidé la contraseña"],
+teste:["Testar sem conta","Try without account","Probar sin cuenta"],lema:["Seu próximo objetivo começa aqui.","Your next goal starts here.","Tu próxima meta empieza aquí."],
+foto:["Trocar foto","Change photo","Cambiar foto"],idioma:["Idioma","Language","Idioma"],sair:["Sair","Sign out","Salir"],salvar:["Salvar","Save","Guardar"],fechar:["Fechar","Close","Cerrar"],
+editar:["Editar","Edit","Editar"],apagar:["Apagar","Delete","Borrar"],confirmar:["Confirmar?","Confirm?","¿Confirmar?"],quanto:["Valor (R$)","Amount (R$)","Importe (R$)"],data:["Data","Date","Fecha"],
+oque:["O que você quer alcançar?","What do you want to reach?","¿Qué quieres lograr?"],preencha:["Preencha os campos.","Fill in the fields.","Completa los campos."],
+erro:["Algo deu errado","Something went wrong","Algo salió mal"],mail:["Confira seu e-mail.","Check your email.","Revisa tu correo."]};
+const guardar = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
+let lang; try{ lang = localStorage.getItem("rumo_lang"); }catch(e){}
+lang = lang || (LANGS.includes(navigator.language.slice(0,2)) ? navigator.language.slice(0,2) : "pt");
+const T = k => D[k][LANGS.indexOf(lang)];
+const seletor = () => `<label for="idioma">${T("idioma")}</label><select id="idioma">${[["pt","Português"],["en","English"],["es","Español"]].map(([k,n])=>`<option value="${k}" ${k===lang?"selected":""}>${n}</option>`).join("")}</select>`;
+
+// ---------- telas ----------
+let modo = "entrar", teste = false, busca = "", aoSalvar;
+const COR = ["#eccde1","#d3dfd2","#f3f1a6","#cfd3f0","#ffffff"];
+const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const MAIS = "M12 3a9 9 0 100 18 9 9 0 000-18M12 8v8M8 12h8", OK = "M12 3a9 9 0 100 18 9 9 0 000-18M8 12l3 3 5-6", CAL = "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4";
+const nome = () => db.perfil.nome || user?.user_metadata?.nome || "";
+const avatar = () => db.perfil.foto?.startsWith("data:image/") ? `<img src="${esc(db.perfil.foto)}" alt="">` : esc((nome()||"?")[0].toUpperCase());
+const dia = d => d ? new Date(d+"T12:00").toLocaleDateString(lang) : "—";
+const topo = () => `<div class="row"><button class="pill" data-acao="menu" aria-label="${T("menu")}">${ic("M5 7h14M5 12h14M5 17h14")}</button><button class="pill" data-tab="conta" aria-label="${T("conta")}">${avatar()}</button></div>`;
+const cartao = m => `<button class="card goal" data-meta="${esc(m.id)}" data-nome="${esc(m.nome.toLowerCase())}"><div class="row line"><strong>${esc(m.nome)}</strong><small>${T("mais")}</small></div>
+  <div class="row" style="margin-top:8px"><small>${T("prog")}</small><small>${Math.floor(m.pct)}%</small></div><div class="bar"><i style="width:${m.pct}%"></i></div>
+  <div class="three"><div><small>${T("meta")}</small><br>${brl(m.alvo)}</div><div><small>${T("tem")}</small><br>${brl(m.tem)}</div><div><small>${T("prazo")}</small><br>${dia(m.prazo)}</div></div></button>`;
+
+function render(){
+  document.documentElement.lang = lang;
+  if (cloud ? !user : !teste) return telaLogin();
+  if (!pronto){ $("#app").innerHTML = ""; return; }
+  const P = plano(), falta = P.metas.reduce((s,m)=>s+m.falta,0), mes = P.metas.reduce((s,m)=>s+m.noMes,0);
+  const lista = P.metas.length ? P.metas.map(cartao).join("") : `<div class="card">${T("vazio")}</div>`;
+  const tile = (acao,d,a,b,c) => `<button ${acao} style="color:${c}">${ic(d)}<span><small>${a}</small><br>${b}</span></button>`;
+  const telas = {
+    inicio: () => `<div class="two"><section><div class="hero grad">${topo()}<h1 style="margin:22px 0 18px">${T("ola")}<b>${esc(nome())}</b></h1><div class="card" style="color:#fff"><small style="color:var(--mut)">${T("falta")}</small><div class="value">${brl(falta)}</div></div></div>
+      <div class="card"><div class="row line"><span>${T("guardado")}</span><strong>${brl(mes)}</strong></div><div class="row line"><span>${T("separar")}</span><strong>${brl(P.total)}</strong></div></div></section>
+      <section><div class="tiles">${tile('data-acao="guardar"',MAIS,T("add"),T("dep"),"#f3f1a6")}${tile('data-acao="nova"',OK,T("add"),T("meta"),"#d3dfd2")}${tile('data-tab="plano"',CAL,T("ver"),T("plano"),"#cfd3f0")}</div>
+      <div class="card"><h2 style="margin:0">${T("rel")}</h2><div class="cols">${P.metas.slice(0,5).map((m,i)=>`<div>${Math.floor(m.pct)}%<i style="height:${m.pct*.7}px;background:${COR[i]}"></i></div>`).join("")}</div>
+      <div class="legend">${P.metas.slice(0,5).map((m,i)=>`<span><i style="background:${COR[i]}"></i>${esc(m.nome)}</span>`).join("") || T("vazio")}</div></div></section></div>`,
+    metas: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("minhas")}</h1><button class="new grad" data-acao="nova">${ic(MAIS)}<small>${T("add")}</small><br><strong style="font-size:19px">${T("nova")}</strong></button><h2>${T("lista")}</h2><input id="busca" placeholder="${T("buscar")}" value="${esc(busca)}"><div class="two">${lista}</div>`,
+    plano: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("plano")}</h1><div class="new grad"><small>${T("separar")}</small><div class="value">${brl(P.total)}</div></div>
+      ${P.comPrazo>P.reserva+.01 && P.reserva?`<div class="card" style="color:#f3f1a6">${T("aviso")}</div>`:""}${P.metas.filter(m=>m.falta).map(m=>`<div class="card row"><span>${esc(m.nome)}<br><small>${dia(m.prazo)}</small></span><strong>${brl(m.sugerido)}</strong></div>`).join("")}<button class="btn" data-acao="ganho">${T("meuganho")}</button>`,
+    conta: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><div class="login"><div class="new grad" style="text-align:center"><div class="pill" style="width:110px;height:110px;margin:auto;font-size:40px">${avatar()}</div><label class="alt" style="display:inline-block;width:auto;background:#1b1b1b;color:#fff;padding:9px 16px">${T("foto")}<input id="foto" type="file" accept="image/*" hidden></label></div>
+      <div class="card"><label for="nome">${T("nome")}</label><input id="nome" value="${esc(nome())}">${seletor()}<small>${esc(user?.email||"")}</small><button class="btn" data-acao="perfil">${T("salvar")}</button><button class="alt" data-acao="ganho">${T("meuganho")}</button><button class="alt" data-acao="sair">${T("sair")}</button></div></div>`
+  };
+  $("#app").innerHTML = telas[tab](); filtrar();
+}
+const filtrar = () => document.querySelectorAll("[data-nome]").forEach(c => c.hidden = !c.dataset.nome.includes(busca.toLowerCase()));
+
+function telaLogin(){
+  const antes = $("#email")?.value || "", novo = modo==="criar";
+  $("#app").innerHTML = `<div class="login"><div class="hero grad"><strong style="font-size:20px">North</strong><h1>${T("lema")}</h1></div>
+  ${novo?`<label for="nome">${T("nome")}</label><input id="nome" autocomplete="name">`:""}<label for="email">${T("email")}</label><input id="email" type="email" autocomplete="email" value="${esc(antes)}">
+  <label for="senha">${T("senha")}</label><input id="senha" type="password" autocomplete="${novo?"new":"current"}-password">
+  <button class="btn" data-acao="auth">${T(modo)}</button><button class="alt" data-acao="trocar">${T(novo?"entrar":"criar")}</button>
+  ${cloud?`<button class="alt" data-acao="esqueci">${T("esqueci")}</button>`:`<button class="alt" data-acao="teste">${T("teste")}</button>`}<div style="margin-top:16px">${seletor()}</div></div>`;
+}
+
+// ---------- formulários ----------
+const fechar = () => $("#sheet").classList.remove("on");
+const mostrar = html => { $("#form").innerHTML = html + `<button class="alt" data-acao="fechar">${T("fechar")}</button>`; $("#sheet").classList.add("on"); };
+const abrir = (titulo, campos, fn) => { aoSalvar = fn; mostrar(`<h2 style="margin-top:0">${titulo}</h2>${campos}<button class="btn" data-acao="salvar">${T("salvar")}</button>`); };
+const campo = (id,r,v="",tipo="text") => `<label for="${id}">${r}</label><input id="${id}" type="${tipo}" value="${esc(v)}">`;
+const perfil = mud => gravar("perfil",{...db.perfil, ...(cloud?{user_id:user.id}:{}), ...mud});
+function formMeta(m={}){
+  abrir(T("nova"), campo("mnome",T("oque"),m.nome)+campo("alvo",T("quanto"),m.alvo)+campo("prazo",T("prazo"),m.prazo,"date"), () => {
+    const n=$("#mnome").value.trim(), alvo=num($("#alvo").value);
+    return n && alvo ? gravar("metas",{id:m.id||uid(), nome:n, alvo, prazo:$("#prazo").value||null}) : toast(T("preencha")); });
+}
+function formDep(id){
+  if (!db.metas.length) return formMeta();
+  abrir(T("dep"), `<label for="qual">${T("meta")}</label><select id="qual">${db.metas.map(m=>`<option value="${esc(m.id)}" ${m.id===id?"selected":""}>${esc(m.nome)}</option>`).join("")}</select>`+campo("valor",T("quanto"))+campo("data",T("data"),hoje(),"date"), () => {
+    const v=num($("#valor").value);
+    return v ? gravar("aportes",{id:uid(), meta_id:$("#qual").value, valor:v, data:$("#data").value||hoje()}) : toast(T("preencha")); });
+}
+const formGanho = () => abrir(T("meuganho"), campo("ganho",T("ganho"),db.perfil.ganho||"")+campo("pct",T("pct"),db.perfil.percentual,"number"), () => perfil({ganho:num($("#ganho").value), percentual:Math.min(100,Math.max(0,Math.round($("#pct").value)))}));
+function detalhe(id){
+  const m = plano().metas.find(x=>x.id===id);
+  mostrar(`<h2 style="margin-top:0">${esc(m.nome)}</h2><div class="value">${brl(m.falta)}</div><div class="bar"><i style="width:${m.pct}%"></i></div><button class="btn" data-acao="guardar" data-id="${esc(id)}">${T("add")}</button>
+  ${db.aportes.filter(a=>a.meta_id===id).map(a=>`<div class="row line"><span>${dia(a.data)} · ${brl(a.valor)}</span><button data-del="aportes" data-id="${esc(a.id)}"><small>${T("apagar")}</small></button></div>`).join("")}
+  <button class="alt" data-acao="editar" data-id="${esc(id)}">${T("editar")}</button><button class="alt" data-del="metas" data-id="${esc(id)}">${T("apagar")}</button>`);
+}
+
+// ---------- eventos ----------
+document.addEventListener("input", e => { if (e.target.id==="busca"){ busca=e.target.value; filtrar(); } });
+document.addEventListener("change", async e => {
+  const el = e.target;
+  if (el.id==="idioma"){ lang=el.value; guardar("rumo_lang",lang); if (user||teste) await perfil({idioma:lang}); render(); }
+  if (el.id==="foto" && el.files[0]){
+    try{
+      const img = await createImageBitmap(el.files[0]), c = document.createElement("canvas"), l = Math.min(img.width,img.height);
+      c.width = c.height = 256;
+      c.getContext("2d").drawImage(img,(img.width-l)/2,(img.height-l)/2,l,l,0,0,256,256);
+      await perfil({foto:c.toDataURL("image/jpeg",.82)});
+    }catch(err){ toast(T("erro")); }
+  }
+});
+document.addEventListener("click", async e => {
+  if (e.target.id==="sheet") return fechar();
+  const b = e.target.closest("button"); if (!b) return;
+  const {tab:t, meta, acao, del, id} = b.dataset;
+  if (t){ tab=t; fechar(); render(); scrollTo(0,0); }
+  else if (meta) detalhe(meta);
+  else if (del){ if (!b.dataset.ok){ b.dataset.ok=1; b.textContent=T("confirmar"); return; } fechar(); apagar(del,id); }
+  else if (acao==="menu") mostrar(["inicio","metas","plano","conta"].map(k=>`<button class="alt" data-tab="${k}">${T(k==="metas"?"minhas":k)}</button>`).join(""));
+  else if (acao==="nova") formMeta();
+  else if (acao==="editar") formMeta(db.metas.find(m=>m.id===id));
+  else if (acao==="guardar") formDep(id);
+  else if (acao==="ganho") formGanho();
+  else if (acao==="fechar") fechar();
+  else if (acao==="salvar"){ b.disabled=true; if (await aoSalvar()) fechar(); b.disabled=false; }
+  else if (acao==="perfil") { if (await perfil({nome:$("#nome").value.trim(), idioma:lang})) toast("OK"); }
+  else if (acao==="trocar"){ modo = modo==="entrar"?"criar":"entrar"; telaLogin(); }
+  else if (acao==="teste"){ teste=true; carregar(); }
+  else if (acao==="sair"){ if (cloud) sb.auth.signOut(); else { teste=false; tab="inicio"; render(); } }
+  else if (!cloud) toast(T("teste"));
+  else if (acao==="esqueci"){
+    const {error} = await sb.auth.resetPasswordForEmail($("#email").value.trim(), {redirectTo: location.origin+location.pathname});
+    toast(error ? error.message : T("mail"));
+  }
+  else if (acao==="auth"){
+    const cred = {email:$("#email").value.trim(), password:$("#senha").value};
+    const {data,error} = modo==="criar" ? await sb.auth.signUp({...cred, options:{data:{nome:$("#nome").value.trim()}}}) : await sb.auth.signInWithPassword(cred);
+    if (error) toast(error.message); else if (!data.session) toast(T("mail"));
+  }
+});
+
+// ---------- início e sincronização ----------
+render();
+if (sb){
+  sb.auth.onAuthStateChange((ev, s) => setTimeout(() => {
+    if (ev==="PASSWORD_RECOVERY") setTimeout(() => abrir(T("novasenha"), campo("ns",T("senha"),"","password"), async () => { const {error} = await sb.auth.updateUser({password:$("#ns").value}); if (error) return toast(error.message); return true; }), 600);
+    const novo = s?.user || null;
+    if (novo?.id === user?.id) return;
+    user = novo; pronto = false; tab = "inicio"; db = {metas:[],aportes:[],perfil:{ganho:0,percentual:20}}; fechar();
+    if (canal){ sb.removeChannel(canal); canal=null; }
+    render();
+    if (user){ carregar(); canal = sb.channel("rumo").on("postgres_changes",{event:"*",schema:"public"},carregar).subscribe(); }
+  }));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && user) carregar(); });
+} else if (cloud) toast(T("erro"));
