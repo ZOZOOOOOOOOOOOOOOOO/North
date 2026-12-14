@@ -219,7 +219,7 @@ const fecharAviso = () => { const n = $("#aviso"); clearTimeout(n.t); n.classLis
 function notificar(id){
   const m = db.metas.find(x=>x.id===id); if (!m) return;
   const a = analisar(m), n = $("#aviso");
-  n.innerHTML = `<button class="abrir" data-abrir="${esc(id)}"><img src="icon-192.png?v=5" alt=""><span><small>North · ${L3("agora","now","ahora")}</small>
+  n.innerHTML = `<button class="abrir" data-abrir="${esc(id)}"><img src="icon-192.png?v=6" alt=""><span><small>North · ${L3("agora","now","ahora")}</small>
     <strong>${a.valor ? `${L3("Guarde","Save","Ahorra")} ${brl(a.valor)} ${porMes()}` : a.selo}</strong><span>${esc(m.nome)}: ${a.c ? a.c.curta : (a.valor ? a.selo.toLowerCase() : a.frase)}</span><u>${L3("Toque para ver","Tap to view","Toca para ver")}</u></span></button>
     <button class="x" aria-label="${T("fechar")}">×</button>`;
   n.className = a.cor; void n.offsetWidth; n.classList.add("on");
