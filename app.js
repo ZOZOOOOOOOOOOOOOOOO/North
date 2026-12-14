@@ -86,7 +86,8 @@ teste:["Testar sem conta","Try without account","Probar sin cuenta"],lema:["Seu 
 foto:["Trocar foto","Change photo","Cambiar foto"],idioma:["Idioma","Language","Idioma"],sair:["Sair","Sign out","Salir"],salvar:["Salvar","Save","Guardar"],fechar:["Fechar","Close","Cerrar"],
 editar:["Editar","Edit","Editar"],apagar:["Apagar","Delete","Borrar"],confirmar:["Confirmar?","Confirm?","¿Confirmar?"],quanto:["Valor (R$)","Amount (R$)","Importe (R$)"],data:["Data","Date","Fecha"],
 oque:["O que você quer alcançar?","What do you want to reach?","¿Qué quieres lograr?"],preencha:["Preencha os campos.","Fill in the fields.","Completa los campos."],
-erro:["Algo deu errado","Something went wrong","Algo salió mal"],mail:["Confira seu e-mail.","Check your email.","Revisa tu correo."]};
+erro:["Algo deu errado","Something went wrong","Algo salió mal"],ajustar:["Ajustar foto","Adjust photo","Ajustar foto"],zoom:["Zoom","Zoom","Zoom"],arraste:["Arraste para posicionar. Use o controle ou dois dedos para aproximar.","Drag to position. Use the slider or two fingers to zoom.","Arrastra para posicionar. Usa el control o dos dedos para acercar."],
+mail:["Confira seu e-mail.","Check your email.","Revisa tu correo."]};
 const guardar = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
 let lang; try{ lang = localStorage.getItem("rumo_lang"); }catch(e){}
 lang = lang || (LANGS.includes(navigator.language.slice(0,2)) ? navigator.language.slice(0,2) : "pt");
@@ -101,7 +102,7 @@ const MAIS = "M12 3a9 9 0 100 18 9 9 0 000-18M12 8v8M8 12h8", OK = "M12 3a9 9 0 
 const nome = () => db.perfil.nome || user?.user_metadata?.nome || "";
 const avatar = () => db.perfil.foto?.startsWith("data:image/") ? `<img src="${esc(db.perfil.foto)}" alt="">` : esc((nome()||"?")[0].toUpperCase());
 const dia = d => d ? new Date(d+"T12:00").toLocaleDateString(lang) : "—";
-const topo = () => `<div class="row"><button class="pill" data-acao="menu" aria-label="${T("menu")}">${ic("M5 7h14M5 12h14M5 17h14")}</button><button class="pill" data-tab="conta" aria-label="${T("conta")}">${avatar()}</button></div>`;
+const topo = () => `<div class="row"><button class="pill" data-acao="menu" aria-label="${T("menu")}">${ic("M5 7h14M5 12h14M5 17h14")}</button><button class="pill" data-tab="conta" aria-label="${T("conta")}" data-avatar>${avatar()}</button></div>`;
 const cartao = m => `<button class="card goal" data-meta="${esc(m.id)}" data-nome="${esc(m.nome.toLowerCase())}"><div class="row line"><strong>${esc(m.nome)}</strong><small>${T("mais")}</small></div>
   <div class="row" style="margin-top:8px"><small>${T("prog")}</small><small>${Math.floor(m.pct)}%</small></div><div class="bar"><i style="width:${m.pct}%"></i></div>
   <div class="three"><div><small>${T("meta")}</small><br>${brl(m.alvo)}</div><div><small>${T("tem")}</small><br>${brl(m.tem)}</div><div><small>${T("prazo")}</small><br>${dia(m.prazo)}</div></div></button>`;
@@ -122,7 +123,7 @@ function render(){
     metas: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("minhas")}</h1><button class="new grad" data-acao="nova">${ic(MAIS)}<small>${T("add")}</small><br><strong style="font-size:19px">${T("nova")}</strong></button><h2>${T("lista")}</h2><input id="busca" placeholder="${T("buscar")}" value="${esc(busca)}"><div class="two">${lista}</div>`,
     plano: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("plano")}</h1><div class="new grad"><small>${T("separar")}</small><div class="value">${brl(P.total)}</div></div>
       ${P.comPrazo>P.reserva+.01 && P.reserva?`<div class="card" style="color:#f3f1a6">${T("aviso")}</div>`:""}${P.metas.filter(m=>m.falta).map(m=>`<div class="card row"><span>${esc(m.nome)}<br><small>${dia(m.prazo)}</small></span><strong>${brl(m.sugerido)}</strong></div>`).join("")}<button class="btn" data-acao="ganho">${T("meuganho")}</button>`,
-    conta: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><div class="login"><div class="new grad" style="text-align:center"><div class="pill" style="width:110px;height:110px;margin:auto;font-size:40px">${avatar()}</div><label class="alt" style="display:inline-block;width:auto;background:#1b1b1b;color:#fff;padding:9px 16px">${T("foto")}<input id="foto" type="file" accept="image/*" hidden></label></div>
+    conta: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><div class="login"><div class="new grad" style="text-align:center"><div class="avatar-grande">${avatar()}</div><label class="alt" style="display:inline-block;width:auto;background:#1b1b1b;color:#fff;padding:9px 16px">${T("foto")}<input id="foto" type="file" accept="image/*" hidden></label>${db.perfil.foto?.startsWith("data:image/") ? ` <button class="alt chip" data-acao="ajustar">${T("ajustar")}</button>` : ""}</div>
       <div class="card"><label for="nome">${T("nome")}</label><input id="nome" value="${esc(nome())}">${seletor()}<small>${esc(user?.email||"")}</small><button class="btn" data-acao="perfil">${T("salvar")}</button><button class="alt" data-acao="ganho">${T("meuganho")}</button><button class="alt" data-acao="sair">${T("sair")}</button></div></div>`
   };
   $("#app").innerHTML = telas[tab](); filtrar();
@@ -139,8 +140,9 @@ function telaLogin(){
 }
 
 // ---------- formulários ----------
-const fechar = () => $("#sheet").classList.remove("on");
-const mostrar = html => { $("#form").innerHTML = html + `<button class="alt" data-acao="fechar">${T("fechar")}</button>`; $("#sheet").classList.add("on"); };
+let saindo;
+const fechar = () => { const f=$("#sheet"); if (!f.classList.contains("on")) return; f.classList.add("out"); clearTimeout(saindo); saindo=setTimeout(()=>f.classList.remove("on","out"),220); };
+const mostrar = html => { clearTimeout(saindo); $("#sheet").classList.remove("out"); $("#form").innerHTML = html + `<button class="alt" data-acao="fechar">${T("fechar")}</button>`; $("#sheet").classList.add("on"); };
 const abrir = (titulo, campos, fn) => { aoSalvar = fn; mostrar(`<h2 style="margin-top:0">${titulo}</h2>${campos}<button class="btn" data-acao="salvar">${T("salvar")}</button>`); };
 const campo = (id,r,v="",tipo="text") => `<label for="${id}">${r}</label><input id="${id}" type="${tipo}" value="${esc(v)}">`;
 const perfil = mud => gravar("perfil",{...db.perfil, ...(cloud?{user_id:user.id}:{}), ...mud});
@@ -163,6 +165,55 @@ function detalhe(id){
   <button class="alt" data-acao="editar" data-id="${esc(id)}">${T("editar")}</button><button class="alt" data-del="metas" data-id="${esc(id)}">${T("apagar")}</button>`);
 }
 
+// ---------- ajuste da foto ----------
+// a imagem original fica só neste aparelho, para poder reajustar sem perder qualidade
+const chaveFoto = () => "north_foto_" + (user?.id || "local");
+function fotoOriginal(){
+  try{ const f = JSON.parse(localStorage.getItem(chaveFoto())); if (f && f.corte === db.perfil.foto) return f; }catch(e){}
+  return {src:db.perfil.foto, z:1, x:0, y:0};
+}
+async function ajustarFoto(src, inicio={z:1,x:0,y:0}){
+  const img = new Image(); img.src = src; await img.decode();
+  const L = 640; let {z,x,y} = inicio;
+  abrir(T("ajustar"), `<canvas id="corte" width="${L}" height="${L}" aria-label="${T("arraste")}"></canvas><small class="dica">${T("arraste")}</small><label for="zoom">${T("zoom")}</label><input id="zoom" type="range" min="1" max="4" step="0.01" value="${z}">`, async () => {
+    const s = document.createElement("canvas"); s.width = s.height = 320;
+    s.getContext("2d").drawImage(tela,0,0,320,320);
+    const corte = s.toDataURL("image/jpeg",.86);
+    const ok = await perfil({foto:corte});
+    if (ok) guardar(chaveFoto(), JSON.stringify({src,z,x,y,corte}));
+    return ok;
+  });
+  const tela = $("#corte"), ctx = tela.getContext("2d"), barra = $("#zoom"), dedos = new Map();
+  const desenhar = () => {
+    const e = Math.max(L/img.width, L/img.height)*z, w = img.width*e, h = img.height*e;
+    x = Math.max((L-w)/2, Math.min((w-L)/2, x)); y = Math.max((L-h)/2, Math.min((h-L)/2, y));
+    ctx.fillStyle = "#111"; ctx.fillRect(0,0,L,L); ctx.drawImage(img,(L-w)/2+x,(L-h)/2+y,w,h);
+  };
+  const aproximar = novo => { novo = Math.max(1,Math.min(4,novo)); x *= novo/z; y *= novo/z; z = novo; barra.value = z; desenhar(); };
+  const distancia = () => { const [a,b] = [...dedos.values()]; return Math.hypot(a.x-b.x,a.y-b.y); };
+  barra.oninput = () => aproximar(Number(barra.value));
+  tela.onpointerdown = e => { tela.setPointerCapture(e.pointerId); dedos.set(e.pointerId,{x:e.clientX,y:e.clientY}); };
+  tela.onpointermove = e => {
+    const antes = dedos.get(e.pointerId); if (!antes) return;
+    const d = dedos.size===2 ? distancia() : 0, k = L/tela.clientWidth;
+    dedos.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if (d) aproximar(z*distancia()/d);
+    else { x += (e.clientX-antes.x)*k; y += (e.clientY-antes.y)*k; desenhar(); }
+  };
+  tela.onpointerup = tela.onpointercancel = e => dedos.delete(e.pointerId);
+  tela.onwheel = e => { e.preventDefault(); aproximar(z*(e.deltaY<0?1.08:.92)); };
+  desenhar();
+}
+
+// ---------- animações ----------
+document.addEventListener("pointerdown", e => {
+  const b = e.target.closest("button, label.alt"); if (!b || b.disabled) return;
+  const r = b.getBoundingClientRect(), o = document.createElement("span"), t = Math.max(r.width,r.height)*2.2;
+  o.className = "onda"; o.style.cssText = `width:${t}px;height:${t}px;left:${e.clientX-r.left-t/2}px;top:${e.clientY-r.top-t/2}px`;
+  b.append(o); setTimeout(() => o.remove(), 650);
+});
+function entrar(){ const a=$("#app"); a.classList.remove("entra"); void a.offsetWidth; a.classList.add("entra"); clearTimeout(a.t); a.t=setTimeout(()=>a.classList.remove("entra"),700); }
+
 // ---------- eventos ----------
 document.addEventListener("input", e => { if (e.target.id==="busca"){ busca=e.target.value; filtrar(); } });
 document.addEventListener("change", async e => {
@@ -170,18 +221,20 @@ document.addEventListener("change", async e => {
   if (el.id==="idioma"){ lang=el.value; guardar("rumo_lang",lang); if (user||teste) await perfil({idioma:lang}); render(); }
   if (el.id==="foto" && el.files[0]){
     try{
-      const img = await createImageBitmap(el.files[0]), c = document.createElement("canvas"), l = Math.min(img.width,img.height);
-      c.width = c.height = 256;
-      c.getContext("2d").drawImage(img,(img.width-l)/2,(img.height-l)/2,l,l,0,0,256,256);
-      await perfil({foto:c.toDataURL("image/jpeg",.82)});
+      const img = await createImageBitmap(el.files[0]), c = document.createElement("canvas");
+      const r = Math.min(1, 1280/Math.max(img.width,img.height));
+      c.width = Math.round(img.width*r); c.height = Math.round(img.height*r);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      await ajustarFoto(c.toDataURL("image/jpeg",.88));
     }catch(err){ toast(T("erro")); }
+    el.value = "";
   }
 });
 document.addEventListener("click", async e => {
   if (e.target.id==="sheet") return fechar();
   const b = e.target.closest("button"); if (!b) return;
   const {tab:t, meta, acao, del, id} = b.dataset;
-  if (t){ tab=t; fechar(); render(); scrollTo(0,0); }
+  if (t){ const mudou = t!==tab; tab=t; fechar(); render(); scrollTo(0,0); if (mudou) entrar(); }
   else if (meta) detalhe(meta);
   else if (del){ if (!b.dataset.ok){ b.dataset.ok=1; b.textContent=T("confirmar"); return; } fechar(); apagar(del,id); }
   else if (acao==="menu") mostrar(["inicio","metas","plano","conta"].map(k=>`<button class="alt" data-tab="${k}">${T(k==="metas"?"minhas":k)}</button>`).join(""));
@@ -190,6 +243,7 @@ document.addEventListener("click", async e => {
   else if (acao==="guardar") formDep(id);
   else if (acao==="ganho") formGanho();
   else if (acao==="fechar") fechar();
+  else if (acao==="ajustar"){ const f = fotoOriginal(); ajustarFoto(f.src, f).catch(()=>toast(T("erro"))); }
   else if (acao==="salvar"){ b.disabled=true; if (await aoSalvar()) fechar(); b.disabled=false; }
   else if (acao==="perfil") { if (await perfil({nome:$("#nome").value.trim(), idioma:lang})) toast("OK"); }
   else if (acao==="trocar"){ modo = modo==="entrar"?"criar":"entrar"; telaLogin(); }
