@@ -113,6 +113,38 @@ const cartao = m => `<button class="card goal" data-meta="${esc(m.id)}" data-nom
 const mesesAte = d => { const [y,m] = d.split("-").map(Number), a = new Date(); return Math.max(1,(y-a.getFullYear())*12 + m-1-a.getMonth()); };
 const mesAno = n => { const a = new Date(); return new Date(a.getFullYear(), a.getMonth()+n, 1).toLocaleDateString(lang,{month:"long",year:"numeric"}); };
 const L3 = (pt,en,es) => [pt,en,es][LANGS.indexOf(lang)];
+const duracao = n => { const y = Math.floor(n/12), r = n%12;
+  const mes = k => L3(k>1?"meses":"mês", k>1?"months":"month", k>1?"meses":"mes"), ano = k => L3(k>1?"anos":"ano", k>1?"years":"year", k>1?"años":"año");
+  return n<12 ? `${n} ${mes(n)}` : `${y} ${ano(y)}` + (r ? L3(` e ${r} ${mes(r)}`,` and ${r} ${mes(r)}`,` y ${r} ${mes(r)}`) : ""); };
+// conselho que muda conforme o tempo que falta
+function conselho(n, valor, falta, semPrazo){
+  n = Math.max(1, n); const sem = valor*12/52, meio = Math.ceil(n/2);
+  if (semPrazo) return {rot:L3("Sem prazo","No deadline","Sin plazo"),
+    curta:L3(`Conclui em ${duracao(n)}. Defina uma data para ganhar foco.`,`Done in ${duracao(n)}. Set a date to stay focused.`,`Terminas en ${duracao(n)}. Define una fecha para tener foco.`),
+    txt:L3(`Com ${brl(valor)} por mês você conclui em ${duracao(n)}. Uma data ajuda a manter o ritmo: em 12 meses seriam ${brl(falta/12)} por mês, em 24 meses ${brl(falta/24)}.`,
+      `At ${brl(valor)} a month you finish in ${duracao(n)}. A date keeps you on track: 12 months would be ${brl(falta/12)} a month, 24 months ${brl(falta/24)}.`,
+      `Con ${brl(valor)} al mes terminas en ${duracao(n)}. Una fecha ayuda a mantener el ritmo: en 12 meses serían ${brl(falta/12)} al mes, en 24 meses ${brl(falta/24)}.`)};
+  if (n<=1) return {rot:L3("Reta final","Final stretch","Recta final"),
+    curta:L3(`Reta final: cerca de ${brl(sem)} por semana.`,`Final stretch: about ${brl(sem)} a week.`,`Recta final: cerca de ${brl(sem)} por semana.`),
+    txt:L3(`O prazo é este mês. Separe ${brl(valor)} assim que o dinheiro entrar, ou cerca de ${brl(sem)} por semana, e evite gastos extras até concluir.`,
+      `The deadline is this month. Set aside ${brl(valor)} as soon as money comes in, or about ${brl(sem)} a week, and skip extra spending until you're done.`,
+      `El plazo es este mes. Aparta ${brl(valor)} en cuanto entre el dinero, o cerca de ${brl(sem)} por semana, y evita gastos extra hasta terminar.`)};
+  if (n<=3) return {rot:L3("Curto prazo","Short term","Corto plazo"),
+    curta:L3(`Curto prazo: ${brl(sem)} por semana por ${duracao(n)}.`,`Short term: ${brl(sem)} a week for ${duracao(n)}.`,`Corto plazo: ${brl(sem)} por semana durante ${duracao(n)}.`),
+    txt:L3(`São só ${duracao(n)}: dá cerca de ${brl(sem)} por semana. Pause compras não essenciais e use qualquer renda extra para chegar antes.`,
+      `Only ${duracao(n)} to go: about ${brl(sem)} a week. Pause non-essential purchases and put any extra income toward it to finish early.`,
+      `Solo ${duracao(n)}: unos ${brl(sem)} por semana. Pausa compras no esenciales y usa cualquier ingreso extra para terminar antes.`)};
+  if (n<=12) return {rot:L3("Médio prazo","Mid term","Mediano plazo"),
+    curta:L3(`Médio prazo: ${brl(valor)} por mês, metade do caminho em ${mesAno(meio)}.`,`Mid term: ${brl(valor)} a month, halfway in ${mesAno(meio)}.`,`Mediano plazo: ${brl(valor)} al mes, mitad del camino en ${mesAno(meio)}.`),
+    txt:L3(`Programe a transferência para o dia em que você recebe. Marco: em ${mesAno(meio)} você já terá guardado mais ${brl(valor*meio)}, metade do caminho.`,
+      `Schedule the transfer for the day you get paid. Milestone: by ${mesAno(meio)} you'll have saved another ${brl(valor*meio)}, halfway there.`,
+      `Programa la transferencia para el día que cobras. Hito: en ${mesAno(meio)} habrás ahorrado ${brl(valor*meio)} más, la mitad del camino.`)};
+  return {rot:L3("Longo prazo","Long term","Largo plazo"),
+    curta:L3(`Longo prazo (${duracao(n)}): ${brl(valor)} por mês, com constância.`,`Long term (${duracao(n)}): ${brl(valor)} a month, steadily.`,`Largo plazo (${duracao(n)}): ${brl(valor)} al mes, con constancia.`),
+    txt:L3(`São ${duracao(n)}: a constância pesa mais que o valor. Deixe a transferência automática e revise o plano a cada 6 meses (até lá, ${brl(valor*6)} guardados). Se seu ganho subir, aumente a reserva e chegue antes.`,
+      `${duracao(n)} to go: consistency beats amount. Automate the transfer and review every 6 months (${brl(valor*6)} saved by then). If your income rises, raise the budget and finish sooner.`,
+      `Son ${duracao(n)}: la constancia pesa más que el monto. Automatiza la transferencia y revisa el plan cada 6 meses (para entonces, ${brl(valor*6)} ahorrados). Si tu ingreso sube, aumenta la reserva y llega antes.`)};
+}
 function analisar(m){
   const g = Number(db.perfil.ganho)||0, P = plano();
   const outras = P.metas.filter(x => x.id!==m.id && x.falta);
@@ -122,21 +154,21 @@ function analisar(m){
   if (!falta) return {cor:"ok", selo:L3("Meta concluída","Goal reached","Meta cumplida"), frase:L3("Parabéns, você chegou lá!","Congratulations, you made it!","¡Felicidades, lo lograste!"), falta};
   if (m.prazo && m.prazo < hoje()) return {cor:"alerta", selo:L3("Prazo vencido","Deadline passed","Plazo vencido"), frase:L3("Escolha uma nova data para essa meta.","Pick a new date for this goal.","Elige una nueva fecha para esta meta."), falta};
   const meses = m.prazo ? mesesAte(m.prazo) : 0, preciso = meses ? falta/meses : 0;
-  if (!g) return {cor:"atencao", selo:L3("Falta o seu ganho","Income missing","Falta tu ingreso"), valor:preciso, n:meses, falta, frase:L3("Informe quanto você ganha para saber se cabe no seu mês.","Add your income to see if it fits your month.","Indica cuánto ganas para saber si cabe en tu mes.")};
-  if (meses && preciso <= livre+.01) return {cor:"ok", selo:L3("Cabe no seu mês","Fits your month","Cabe en tu mes"), valor:preciso, n:meses, falta, frase:L3(`É ${pc(preciso)}% do seu ganho. Guardando esse valor, você chega no prazo.`,`That is ${pc(preciso)}% of your income. Save it and you meet the deadline.`,`Es el ${pc(preciso)}% de tu ingreso. Ahorrándolo llegas a tiempo.`)};
-  if (meses && pc(preciso+usado) <= 30) return {cor:"atencao", selo:L3("Precisa de um ajuste","Needs a tweak","Necesita un ajuste"), valor:preciso, n:meses, falta, frase:L3(`Aumente sua reserva de ${atual}% para ${pc(preciso+usado)}% do ganho.`,`Raise your budget from ${atual}% to ${pc(preciso+usado)}% of income.`,`Sube tu reserva del ${atual}% al ${pc(preciso+usado)}% del ingreso.`)};
+  if (!g) return {cor:"atencao", selo:L3("Falta o seu ganho","Income missing","Falta tu ingreso"), valor:preciso, n:meses, falta, c:meses?conselho(meses,preciso,falta):null, frase:L3("Informe quanto você ganha para saber se cabe no seu mês.","Add your income to see if it fits your month.","Indica cuánto ganas para saber si cabe en tu mes.")};
+  if (meses && preciso <= livre+.01) return {cor:"ok", selo:L3("Cabe no seu mês","Fits your month","Cabe en tu mes"), valor:preciso, n:meses, falta, c:conselho(meses,preciso,falta), frase:L3(`É ${pc(preciso)}% do seu ganho. Guardando esse valor, você chega no prazo.`,`That is ${pc(preciso)}% of your income. Save it and you meet the deadline.`,`Es el ${pc(preciso)}% de tu ingreso. Ahorrándolo llegas a tiempo.`)};
+  if (meses && pc(preciso+usado) <= 30) return {cor:"atencao", selo:L3("Precisa de um ajuste","Needs a tweak","Necesita un ajuste"), valor:preciso, n:meses, falta, c:conselho(meses,preciso,falta), frase:L3(`Aumente sua reserva de ${atual}% para ${pc(preciso+usado)}% do ganho.`,`Raise your budget from ${atual}% to ${pc(preciso+usado)}% of income.`,`Sube tu reserva del ${atual}% al ${pc(preciso+usado)}% del ingreso.`)};
   const parte = meses ? livre : livre/(outras.filter(x=>!x.meses).length+1);
   const valor = Math.min(falta, parte >= g*.05 ? parte : g*.1), n = Math.ceil(falta/valor);
   const ajuste = valor > livre+.01 ? L3(` Ajuste sua reserva para ${pc(valor+usado)}%.`,` Set your budget to ${pc(valor+usado)}%.`,` Ajusta tu reserva al ${pc(valor+usado)}%.`) : "";
-  if (meses) return {cor:"alerta", selo:L3("Prazo apertado","Tight deadline","Plazo ajustado"), valor, n, falta, frase:L3(`Mude o prazo para ${mesAno(n)}. Na data atual seriam ${brl(preciso)} por mês.`,`Move the deadline to ${mesAno(n)}. The current date would need ${brl(preciso)} a month.`,`Mueve el plazo a ${mesAno(n)}. Con la fecha actual serían ${brl(preciso)} al mes.`) + ajuste};
-  return {cor:"ok", selo:L3("Plano sugerido","Suggested plan","Plan sugerido"), valor, n, falta, frase:L3("Guardando esse valor todo mês, você alcança a meta.","Save this every month and you reach the goal.","Ahorrando esto cada mes alcanzas la meta.") + ajuste};
+  if (meses) return {cor:"alerta", selo:L3("Prazo apertado","Tight deadline","Plazo ajustado"), valor, n, falta, c:conselho(n,valor,falta), frase:L3(`Mude o prazo para ${mesAno(n)}. Na data atual seriam ${brl(preciso)} por mês.`,`Move the deadline to ${mesAno(n)}. The current date would need ${brl(preciso)} a month.`,`Mueve el plazo a ${mesAno(n)}. Con la fecha actual serían ${brl(preciso)} al mes.`) + ajuste};
+  return {cor:"ok", selo:L3("Plano sugerido","Suggested plan","Plan sugerido"), valor, n, falta, c:conselho(n,valor,falta,true), frase:L3("Guardando esse valor todo mês, você alcança a meta.","Save this every month and you reach the goal.","Ahorrando esto cada mes alcanzas la meta.") + ajuste};
 }
 const porMes = () => L3("por mês","a month","al mes");
 const dica = (m, titulo) => {
   const a = analisar(m), dado = (r,v) => `<span><small>${r}</small><b>${v}</b></span>`;
   const fim = a.n ? new Date(new Date().getFullYear(), new Date().getMonth()+a.n, 1) : null;
   return `<div class="rec ${a.cor}"><div class="row"><strong>${esc(titulo||T("rec"))}</strong><em>${a.selo}</em></div>
-    ${a.valor ? `<div class="quanto">${brl(a.valor)} <span>${porMes()}</span></div>` : ""}<p>${a.frase}</p>
+    ${a.valor ? `<div class="quanto">${brl(a.valor)} <span>${porMes()}</span></div>` : ""}<p>${a.frase}</p>${a.c ? `<p class="tempo"><b>${a.c.rot}.</b> ${a.c.txt}</p>` : ""}
     ${a.falta ? `<div class="dados">${dado(L3("Faltam","Left","Faltan"), brl(a.falta))}${a.n ? dado(L3("Durante","For","Durante"), `${a.n} ${a.n>1?L3("meses","months","meses"):L3("mês","month","mes")}`) + dado(L3("Até","Until","Hasta"), fim.toLocaleDateString(lang,{month:"short",year:"numeric"})) : ""}</div>` : ""}</div>`;
 };
 
@@ -146,7 +178,7 @@ function notificar(id){
   const m = db.metas.find(x=>x.id===id); if (!m) return;
   const a = analisar(m), n = $("#aviso");
   n.innerHTML = `<button class="abrir" data-abrir="${esc(id)}"><img src="icon-192.png?v=5" alt=""><span><small>North · ${L3("agora","now","ahora")}</small>
-    <strong>${a.valor ? `${L3("Guarde","Save","Ahorra")} ${brl(a.valor)} ${porMes()}` : a.selo}</strong><span>${esc(m.nome)}: ${a.valor ? a.selo.toLowerCase() : a.frase}</span><u>${L3("Toque para ver","Tap to view","Toca para ver")}</u></span></button>
+    <strong>${a.valor ? `${L3("Guarde","Save","Ahorra")} ${brl(a.valor)} ${porMes()}` : a.selo}</strong><span>${esc(m.nome)}: ${a.c ? a.c.curta : (a.valor ? a.selo.toLowerCase() : a.frase)}</span><u>${L3("Toque para ver","Tap to view","Toca para ver")}</u></span></button>
     <button class="x" aria-label="${T("fechar")}">×</button>`;
   n.className = a.cor; void n.offsetWidth; n.classList.add("on");
   clearTimeout(n.t); n.t = setTimeout(fecharAviso, 9000);
@@ -171,8 +203,10 @@ function marcar(i = ABAS.indexOf(tab)){
 }
 function ir(t){
   if (t===tab && !$("#abas").hidden){ marcar(); return; }
-  const de = ABAS.indexOf(tab), para = ABAS.indexOf(t); tab = t; fechar(); fecharAviso(); render();
-  if (de !== para){ scrollTo(0,0); entrar(para>de ? 1 : -1); }
+  const de = ABAS.indexOf(tab), para = ABAS.indexOf(t); tab = t; fechar(); fecharAviso();
+  if (de !== para) scrollTo(0,0);
+  render();
+  if (de !== para) entrar(para>de ? 1 : -1);
 }
 
 function render(){
@@ -316,7 +350,7 @@ document.addEventListener("pointerdown", e => {
   o.className = "onda"; o.style.cssText = `width:${t}px;height:${t}px;left:${e.clientX-r.left-t/2}px;top:${e.clientY-r.top-t/2}px`;
   b.append(o); setTimeout(() => o.remove(), 650);
 });
-function entrar(dir){ const a=$("#app"); a.style.setProperty("--dx", dir*48+"px"); a.classList.remove("entra"); void a.offsetWidth; a.classList.add("entra"); clearTimeout(a.t); a.t=setTimeout(()=>a.classList.remove("entra"),700); }
+function entrar(dir){ const a=$("#app"); a.style.setProperty("--dx", dir*14+"px"); a.classList.remove("entra"); void a.offsetWidth; a.classList.add("entra"); clearTimeout(a.t); a.t=setTimeout(()=>a.classList.remove("entra"),500); }
 
 // ---------- eventos ----------
 document.addEventListener("input", e => { if (e.target.id==="busca"){ busca=e.target.value; filtrar(); } });
@@ -372,7 +406,7 @@ const posicao = e => {
   const i = lado ? (e.clientY-r.top-l.offsetTop)/l.offsetHeight : (e.clientX-r.left-l.offsetLeft)/l.offsetWidth;
   return Math.max(0, Math.min(3, i-.5));
 };
-let arrastoFim = 0, arrastando = null;
+let arrastoFim = 0, arrastando = null, inicio = null, moveu = false;
 const fimArrasto = ir_ => {
   if (!arrastando) return;
   const id = arrastando; arrastando = null;
@@ -383,10 +417,14 @@ const fimArrasto = ir_ => {
 };
 barraAbas.addEventListener("pointerdown", e => {
   if (arrastando !== null || (e.pointerType==="mouse" && e.button!==0)) return;
-  e.preventDefault(); arrastando = e.pointerId;
-  barraAbas.setPointerCapture(e.pointerId); barraAbas.classList.add("arrasta"); marcar(posicao(e));
+  e.preventDefault(); arrastando = e.pointerId; inicio = {x:e.clientX, y:e.clientY}; moveu = false;
+  barraAbas.setPointerCapture(e.pointerId);
 });
-barraAbas.addEventListener("pointermove", e => { if (e.pointerId===arrastando){ e.preventDefault(); marcar(posicao(e)); } });
+barraAbas.addEventListener("pointermove", e => {
+  if (e.pointerId!==arrastando) return; e.preventDefault();
+  if (!moveu){ if (Math.hypot(e.clientX-inicio.x, e.clientY-inicio.y) < 6) return; moveu = true; barraAbas.classList.add("arrasta"); } // toque simples não "estica" a lente
+  marcar(posicao(e));
+});
 barraAbas.addEventListener("pointerup", e => { if (e.pointerId===arrastando) fimArrasto(Math.round(posicao(e))); });
 barraAbas.addEventListener("pointercancel", e => { if (e.pointerId===arrastando) fimArrasto(); });
 barraAbas.addEventListener("lostpointercapture", e => { if (e.pointerId===arrastando) fimArrasto(); });
