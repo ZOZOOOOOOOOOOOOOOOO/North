@@ -103,3 +103,37 @@ main{min-height:100vh;touch-action:pan-y pinch-zoom;padding-bottom:calc(112px + 
 .new .chip{background:#171717;color:#fff;border-radius:99px;padding:8px 16px;font-size:13px}
 .nota{display:block;text-align:center;margin-top:14px}
 .atalhos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+
+/* computador */
+@media(min-width:900px){
+body:has(#abas:not([hidden])){padding-left:248px}
+main{max-width:1160px;padding:0 32px 48px}
+.marca{visibility:hidden}
+main>div:first-child>.row{min-height:52px}
+#abas{left:16px;top:16px;bottom:16px;translate:none;width:216px;grid-template-columns:1fr;grid-template-rows:64px repeat(4,52px);align-content:start;padding:10px;border-radius:30px;background:#1c1c1c}
+#abas::before{content:"North";font-size:24px;font-weight:700;padding:12px 14px}
+#lente{top:74px;bottom:auto;left:10px;width:calc(100% - 20px);height:52px;border-radius:18px;transform:translateY(calc(var(--i)*100%))}
+#abas.arrasta #lente{scale:1.04 1.08}
+#abas button{flex-direction:row;gap:14px;padding:0 16px;border-radius:18px}
+#abas button small{font-size:15px}
+#abas button:hover{color:#fff}
+.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
+.two>section>:first-child{margin-top:16px}
+.two>section>.hero .card{margin-top:28px}
+.tiles{gap:12px}.tiles button{min-height:132px;padding:18px}
+.cols{margin:22px 0}.cols div{height:130px}
+.two:has(>.goal),.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;align-items:stretch}
+.two:has(>.goal)>.card,.grade>*{margin-top:0}
+.grade{margin-top:16px}
+#busca{max-width:420px}
+.new{padding:24px}
+.login.conta{max-width:none;display:grid;grid-template-columns:360px minmax(0,1fr);gap:20px;align-items:start;margin-top:16px}
+.login.conta>*{margin-top:0}
+.login.conta>.new{padding:32px 24px}
+main:has(.entrada){max-width:1044px}
+.login.entrada{position:relative;max-width:980px;min-height:min(620px,100vh - 64px);margin:32px auto;padding:40px 0 0 56%}
+.login.entrada>.hero{position:absolute;inset:0 48% 0 0;margin:0;padding:40px;border-radius:38px}
+.login.entrada h1{font-size:46px}
+#sheet{backdrop-filter:blur(8px)}
+#aviso{left:auto;right:20px;top:20px;translate:none;width:380px}
+}

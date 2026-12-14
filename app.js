@@ -160,6 +160,9 @@ $("#aviso").addEventListener("click", e => {
   if (alvo.dataset.abrir) recomendar(alvo.dataset.abrir);
 });
 
+const telaGrande = matchMedia("(min-width:900px)");
+telaGrande.addEventListener("change", () => { if (tab==="inicio") render(); });
+
 // ---------- abas ----------
 const ABAS = ["inicio","metas","plano","conta"];
 function marcar(i = ABAS.indexOf(tab)){
@@ -186,16 +189,16 @@ function render(){
   const tile = (acao,d,a,b,c) => `<button ${acao} style="color:${c}">${ic(d)}<span><small>${a}</small><br>${b}</span></button>`;
   const telas = {
     inicio: () => `<div class="two"><section><div class="hero grad">${topo()}<h1 style="margin:22px 0 18px">${T("ola")}<b>${esc(nome())}</b></h1><div class="card" style="color:#fff"><small style="color:var(--mut)">${T("falta")}</small><div class="value">${brl(falta)}</div></div></div>
-      <div class="card"><div class="row line"><span>${T("guardado")}</span><strong>${brl(mes)}</strong></div><div class="row line"><span>${T("separar")}</span><strong>${brl(P.total)}</strong></div></div>${destaque(P)}</section>
+      <div class="card"><div class="row line"><span>${T("guardado")}</span><strong>${brl(mes)}</strong></div><div class="row line"><span>${T("separar")}</span><strong>${brl(P.total)}</strong></div></div>${telaGrande.matches ? "" : destaque(P)}</section>
       <section><div class="tiles">${tile('data-acao="guardar"',MAIS,T("add"),T("dep"),"#f3f1a6")}${tile('data-acao="nova"',OK,T("add"),T("meta"),"#d3dfd2")}${tile('data-tab="plano"',CAL,T("ver"),T("plano"),"#cfd3f0")}</div>
       <div class="card"><h2 style="margin:0">${T("rel")}</h2><div class="cols">${P.metas.slice(0,5).map((m,i)=>`<div>${Math.floor(m.pct)}%<i style="height:${m.pct*.7}px;background:${COR[i]}"></i></div>`).join("")}</div>
-      <div class="legend">${P.metas.slice(0,5).map((m,i)=>`<span><i style="background:${COR[i]}"></i>${esc(m.nome)}</span>`).join("") || T("vazio")}</div></div></section></div>`,
+      <div class="legend">${P.metas.slice(0,5).map((m,i)=>`<span><i style="background:${COR[i]}"></i>${esc(m.nome)}</span>`).join("") || T("vazio")}</div></div>${telaGrande.matches ? destaque(P) : ""}</section></div>`,
     metas: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("minhas")}</h1><button class="new grad" data-acao="nova">${ic(MAIS)}<small>${T("add")}</small><br><strong style="font-size:19px">${T("nova")}</strong></button><h2>${T("lista")}</h2><input id="busca" placeholder="${T("buscar")}" value="${esc(busca)}"><div class="two">${lista}</div>`,
     plano: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><h1 style="margin-top:20px">${T("plano")}</h1>
       <button class="new grad" data-acao="ganho"><span class="row"><span><small>${T("meuganho")}</small><br><strong class="grande">${brl(db.perfil.ganho)}</strong></span><span class="chip">${T("editar")}</span></span>
       <span class="row resumo"><span><small>${T("reserva")} (${db.perfil.percentual}%)</small><br><b>${brl(P.reserva)}</b></span><span><small>${T("separar")}</small><br><b>${brl(P.total)}</b></span></span></button>
-      ${P.metas.filter(m=>m.falta).map(m=>dica(m, m.nome)).join("") || `<div class="card">${T("vazio")}</div>`}<small class="nota">${T("semrend")}</small>`,
-    conta: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><div class="login"><div class="new grad" style="text-align:center"><div class="avatar-grande">${avatar()}</div><div class="fotos"><label class="alt">${T("foto")}<input id="foto" type="file" accept="image/*" hidden></label>${db.perfil.foto?.startsWith("data:image/") ? `<button class="alt" data-acao="ajustar">${T("ajustar")}</button>` : ""}</div></div>
+      <div class="grade">${P.metas.filter(m=>m.falta).map(m=>dica(m, m.nome)).join("") || `<div class="card">${T("vazio")}</div>`}</div><small class="nota">${T("semrend")}</small>`,
+    conta: () => `<div style="padding-top:calc(18px + env(safe-area-inset-top))">${topo()}</div><div class="login conta"><div class="new grad" style="text-align:center"><div class="avatar-grande">${avatar()}</div><div class="fotos"><label class="alt">${T("foto")}<input id="foto" type="file" accept="image/*" hidden></label>${db.perfil.foto?.startsWith("data:image/") ? `<button class="alt" data-acao="ajustar">${T("ajustar")}</button>` : ""}</div></div>
       <div class="card"><label for="nome">${T("nome")}</label><input id="nome" value="${esc(nome())}">${seletor()}<small>${esc(user?.email||"")}</small><button class="btn" data-acao="perfil">${T("salvar")}</button><button class="alt" data-acao="ganho">${T("meuganho")}</button><button class="alt" data-acao="sair">${T("sair")}</button></div></div>`
   };
   $("#app").innerHTML = telas[tab](); filtrar();
@@ -204,7 +207,7 @@ const filtrar = () => document.querySelectorAll("[data-nome]").forEach(c => c.hi
 
 function telaLogin(){
   const antes = $("#email")?.value || "", novo = modo==="criar";
-  $("#app").innerHTML = `<div class="login"><div class="hero grad"><strong style="font-size:20px">North</strong><h1>${T("lema")}</h1></div>
+  $("#app").innerHTML = `<div class="login entrada"><div class="hero grad"><strong style="font-size:20px">North</strong><h1>${T("lema")}</h1></div>
   ${novo?`<label for="nome">${T("nome")}</label><input id="nome" autocomplete="name">`:""}<label for="email">${T("email")}</label><input id="email" type="email" autocomplete="email" value="${esc(antes)}">
   <label for="senha">${T("senha")}</label><input id="senha" type="password" autocomplete="${novo?"new":"current"}-password">
   <button class="btn" data-acao="auth">${T(modo)}</button><button class="alt" data-acao="trocar">${T(novo?"entrar":"criar")}</button>
@@ -362,7 +365,11 @@ document.addEventListener("click", async e => {
 
 // ---------- arrastar a barra de abas ----------
 const barraAbas = $("#abas");
-const posicao = e => { const r = barraAbas.getBoundingClientRect(); return Math.max(0, Math.min(3, (e.clientX-r.left-6)/((r.width-12)/4) - .5)); };
+const posicao = e => {
+  const r = barraAbas.getBoundingClientRect(), l = $("#lente"), lado = telaGrande.matches;
+  const i = lado ? (e.clientY-r.top-l.offsetTop)/l.offsetHeight : (e.clientX-r.left-l.offsetLeft)/l.offsetWidth;
+  return Math.max(0, Math.min(3, i-.5));
+};
 barraAbas.addEventListener("pointerdown", e => { barraAbas.setPointerCapture(e.pointerId); barraAbas.classList.add("arrasta"); marcar(posicao(e)); });
 barraAbas.addEventListener("pointermove", e => { if (barraAbas.classList.contains("arrasta")) marcar(posicao(e)); });
 barraAbas.addEventListener("pointerup", e => { if (!barraAbas.classList.contains("arrasta")) return; barraAbas.classList.remove("arrasta"); ir(ABAS[Math.round(posicao(e))]); });
