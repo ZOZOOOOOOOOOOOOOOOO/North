@@ -170,6 +170,7 @@ function marcar(i = ABAS.indexOf(tab)){
   n.querySelectorAll("button").forEach((b,k) => { b.classList.toggle("ativa", k===Math.round(i)); b.setAttribute("aria-current", k===Math.round(i) ? "page" : "false"); b.querySelector("small").textContent = T(ABAS[k]); });
 }
 function ir(t){
+  if (t===tab && !$("#abas").hidden){ marcar(); return; }
   const de = ABAS.indexOf(tab), para = ABAS.indexOf(t); tab = t; fechar(); fecharAviso(); render();
   if (de !== para){ scrollTo(0,0); entrar(para>de ? 1 : -1); }
 }
@@ -336,6 +337,7 @@ document.addEventListener("change", async e => {
 document.addEventListener("click", async e => {
   if (e.target.id==="sheet") return fechar();
   const b = e.target.closest("button"); if (!b) return;
+  if (b.closest("#abas") && e.detail>0) return; // toque/mouse: a barra trata sozinha (pointerup); teclado passa
   const {tab:t, meta, acao, del, id} = b.dataset;
   if (t) ir(t);
   else if (meta) detalhe(meta);
@@ -370,10 +372,26 @@ const posicao = e => {
   const i = lado ? (e.clientY-r.top-l.offsetTop)/l.offsetHeight : (e.clientX-r.left-l.offsetLeft)/l.offsetWidth;
   return Math.max(0, Math.min(3, i-.5));
 };
-barraAbas.addEventListener("pointerdown", e => { barraAbas.setPointerCapture(e.pointerId); barraAbas.classList.add("arrasta"); marcar(posicao(e)); });
-barraAbas.addEventListener("pointermove", e => { if (barraAbas.classList.contains("arrasta")) marcar(posicao(e)); });
-barraAbas.addEventListener("pointerup", e => { if (!barraAbas.classList.contains("arrasta")) return; barraAbas.classList.remove("arrasta"); ir(ABAS[Math.round(posicao(e))]); });
-barraAbas.addEventListener("pointercancel", () => { barraAbas.classList.remove("arrasta"); marcar(); });
+let arrastoFim = 0, arrastando = null;
+const fimArrasto = ir_ => {
+  if (!arrastando) return;
+  const id = arrastando; arrastando = null;
+  try { barraAbas.releasePointerCapture(id); } catch {}
+  barraAbas.classList.remove("arrasta");
+  arrastoFim = Date.now();
+  if (ir_ !== undefined) ir(ABAS[ir_]); else marcar();
+};
+barraAbas.addEventListener("pointerdown", e => {
+  if (arrastando !== null || (e.pointerType==="mouse" && e.button!==0)) return;
+  e.preventDefault(); arrastando = e.pointerId;
+  barraAbas.setPointerCapture(e.pointerId); barraAbas.classList.add("arrasta"); marcar(posicao(e));
+});
+barraAbas.addEventListener("pointermove", e => { if (e.pointerId===arrastando){ e.preventDefault(); marcar(posicao(e)); } });
+barraAbas.addEventListener("pointerup", e => { if (e.pointerId===arrastando) fimArrasto(Math.round(posicao(e))); });
+barraAbas.addEventListener("pointercancel", e => { if (e.pointerId===arrastando) fimArrasto(); });
+barraAbas.addEventListener("lostpointercapture", e => { if (e.pointerId===arrastando) fimArrasto(); });
+barraAbas.addEventListener("contextmenu", e => e.preventDefault());
+barraAbas.addEventListener("dragstart", e => e.preventDefault());
 
 // ---------- deslizar a tela para trocar de aba ----------
 const tela = $("#app"); let toque = null, deslizou = 0;
