@@ -102,7 +102,7 @@ const COR = ["#eccde1","#d3dfd2","#f3f1a6","#cfd3f0","#ffffff"];
 const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const MAIS = "M12 3a9 9 0 100 18 9 9 0 000-18M12 8v8M8 12h8", OK = "M12 3a9 9 0 100 18 9 9 0 000-18M8 12l3 3 5-6", CAL = "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4";
 const nome = () => db.perfil.nome || user?.user_metadata?.nome || "";
-const avatar = () => db.perfil.foto?.startsWith("data:image/") ? `<img src="${esc(db.perfil.foto)}" alt="">` : esc((nome()||"?")[0].toUpperCase());
+const avatar = () => db.perfil.foto?.startsWith("data:image/") ? `<img src="${esc(db.perfil.foto)}" alt="" width="1024" height="1024" decoding="sync">` : esc((nome()||"?")[0].toUpperCase());
 const dia = d => d ? new Date(d+"T12:00").toLocaleDateString(lang) : "—";
 const topo = () => `<div class="row"><strong class="marca">North</strong><button class="pill" data-tab="conta" aria-label="${T("conta")}" data-avatar>${avatar()}</button></div>`;
 const cartao = m => `<button class="card goal" data-meta="${esc(m.id)}" data-nome="${esc(m.nome.toLowerCase())}"><div class="row line"><strong>${esc(m.nome)}</strong><small>${T("mais")}</small></div>
@@ -314,9 +314,12 @@ async function ajustarFoto(src, inicio={z:1,x:0,y:0}){
   const img = new Image(); img.src = src; await img.decode();
   const L = 640; let {z,x,y} = inicio;
   abrir(T("ajustar"), `<canvas id="corte" width="${L}" height="${L}" aria-label="${T("arraste")}"></canvas><small class="dica">${T("arraste")}</small><label for="zoom">${T("zoom")}</label><input id="zoom" type="range" min="1" max="4" step="0.01" value="${z}">`, async () => {
-    const s = document.createElement("canvas"); s.width = s.height = 320;
-    s.getContext("2d").drawImage(tela,0,0,320,320);
-    const corte = s.toDataURL("image/jpeg",.86);
+    // o corte final é refeito a partir da imagem original (não da prévia), em 1024px, para sair nítido em qualquer tela
+    const S = 1024, k = S/L, e = Math.max(S/img.width, S/img.height)*z, w = img.width*e, h = img.height*e;
+    const s = document.createElement("canvas"); s.width = s.height = S;
+    const sc = s.getContext("2d"); sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high";
+    sc.fillStyle = "#111"; sc.fillRect(0,0,S,S); sc.drawImage(img,(S-w)/2+x*k,(S-h)/2+y*k,w,h);
+    const corte = s.toDataURL("image/jpeg",.93);
     const ok = await perfil({foto:corte});
     if (ok) guardar(chaveFoto(), JSON.stringify({src,z,x,y,corte}));
     return ok;
@@ -325,7 +328,7 @@ async function ajustarFoto(src, inicio={z:1,x:0,y:0}){
   const desenhar = () => {
     const e = Math.max(L/img.width, L/img.height)*z, w = img.width*e, h = img.height*e;
     x = Math.max((L-w)/2, Math.min((w-L)/2, x)); y = Math.max((L-h)/2, Math.min((h-L)/2, y));
-    ctx.fillStyle = "#111"; ctx.fillRect(0,0,L,L); ctx.drawImage(img,(L-w)/2+x,(L-h)/2+y,w,h);
+    ctx.imageSmoothingQuality = "high"; ctx.fillStyle = "#111"; ctx.fillRect(0,0,L,L); ctx.drawImage(img,(L-w)/2+x,(L-h)/2+y,w,h);
   };
   const aproximar = novo => { novo = Math.max(1,Math.min(4,novo)); x *= novo/z; y *= novo/z; z = novo; barra.value = z; desenhar(); };
   const distancia = () => { const [a,b] = [...dedos.values()]; return Math.hypot(a.x-b.x,a.y-b.y); };
@@ -359,11 +362,11 @@ document.addEventListener("change", async e => {
   if (el.id==="idioma"){ lang=el.value; guardar("rumo_lang",lang); if (user||teste) await perfil({idioma:lang}); render(); }
   if (el.id==="foto" && el.files[0]){
     try{
-      const img = await createImageBitmap(el.files[0]), c = document.createElement("canvas");
-      const r = Math.min(1, 1280/Math.max(img.width,img.height));
+      const img = await createImageBitmap(el.files[0], {imageOrientation:"from-image"}), c = document.createElement("canvas");
+      const r = Math.min(1, 2400/Math.max(img.width,img.height)); // mantém até 2400px: não perde resolução
       c.width = Math.round(img.width*r); c.height = Math.round(img.height*r);
-      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-      await ajustarFoto(c.toDataURL("image/jpeg",.88));
+      const cx = c.getContext("2d"); cx.imageSmoothingQuality = "high"; cx.drawImage(img,0,0,c.width,c.height);
+      await ajustarFoto(c.toDataURL("image/jpeg",.95));
     }catch(err){ toast(T("erro")); }
     el.value = "";
   }
