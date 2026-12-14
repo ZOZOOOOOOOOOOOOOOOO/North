@@ -3,7 +3,7 @@
 const cloud = !!(SUPABASE_URL && SUPABASE_KEY);
 const sb = cloud && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 let db = {metas:[], aportes:[], perfil:{ganho:0, percentual:20}};
-let user = null, tab = "inicio", canal = null, pronto = false;
+let user = null, tab = "inicio", canal = null, pronto = false, authPronto = !sb, sessaoOk = false;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -19,6 +19,16 @@ function toast(m, desfazer){
 
 // ---------- dados ----------
 function salvarLocal(){ try{ localStorage.setItem("rumo", JSON.stringify(db)); }catch(e){} }
+// cópia da última sincronização: a tela abre com ela e a rede só atualiza depois
+const CACHE_CHAVE = "north_cache";
+function salvarCache(){
+  if (!cloud || !user) return;
+  try{ const {id,email,user_metadata} = user; localStorage.setItem(CACHE_CHAVE, JSON.stringify({user:{id,email,user_metadata}, db})); }catch(e){}
+}
+const limparCache = () => { try{ localStorage.removeItem(CACHE_CHAVE); }catch(e){} };
+function lerCache(){
+  try{ const c = JSON.parse(localStorage.getItem(CACHE_CHAVE)); return c && c.user && c.user.id && c.db && Array.isArray(c.db.metas) && Array.isArray(c.db.aportes) && c.db.perfil ? c : null; }catch(e){ return null; }
+}
 let carregando = null, recarregar = false;
 function carregar(){
   if (carregando){ recarregar = true; return carregando; }
@@ -33,7 +43,7 @@ async function carregarAgora(){
     sb.from("perfil").select("*").maybeSingle()]);
   if (m.error || a.error || p.error) return toast(T("erro")+" (SQL / internet)");
   db = {metas:m.data, aportes:a.data, perfil:p.data || {ganho:0, percentual:20}};
-  pronto = true; aplicar(); render();
+  pronto = true; salvarCache(); aplicar(); render();
 }
 async function gravar(tabela, row){
   if (cloud){
@@ -253,7 +263,7 @@ function ir(t){
 
 function render(){
   document.documentElement.lang = lang; $("#abas").hidden = true;
-  if (cloud ? !user : !teste) return telaLogin();
+  if (cloud ? !user : !teste){ if (authPronto) return telaLogin(); $("#app").innerHTML = ""; return; }
   if (!pronto){ $("#app").innerHTML = ""; return; }
   $("#abas").hidden = false; marcar();
   const P = plano(), falta = P.metas.reduce((s,m)=>s+m.falta,0), mes = P.metas.reduce((s,m)=>s+m.noMes,0);
@@ -484,7 +494,7 @@ document.addEventListener("click", async e => {
   else if (acao==="perfil") { if (await perfil({nome:$("#nome").value.trim(), idioma:lang})) toast("OK"); }
   else if (acao==="trocar"){ modo = modo==="entrar"?"criar":"entrar"; telaLogin(); }
   else if (acao==="teste"){ teste=true; carregar(); }
-  else if (acao==="sair"){ if (cloud) sb.auth.signOut(); else { teste=false; tab="inicio"; render(); } }
+  else if (acao==="sair"){ if (cloud){ limparCache(); sb.auth.signOut(); } else { teste=false; tab="inicio"; render(); } }
   else if (!cloud) toast(T("teste"));
   else if (acao==="esqueci"){
     const {error} = await sb.auth.resetPasswordForEmail($("#email").value.trim(), {redirectTo: location.origin+location.pathname});
@@ -550,18 +560,28 @@ tela.addEventListener("pointercancel", soltar);
 tela.addEventListener("click", e => { if (Date.now()-deslizou < 100){ e.preventDefault(); e.stopPropagation(); } }, true);
 
 // ---------- início e sincronização ----------
+const salvo = sb ? lerCache() : null;
+if (salvo){ user = salvo.user; db = salvo.db; pronto = true; aplicar(); }
 render();
 if (sb){
+  const sincronizar = () => { carregar().then(() => { if (user && !canal) canal = sb.channel("rumo").on("postgres_changes",{event:"*",schema:"public"},carregar).subscribe(); }); };
   sb.auth.onAuthStateChange((ev, s) => setTimeout(() => {
+    authPronto = true;
     if (ev==="PASSWORD_RECOVERY") setTimeout(() => abrir(T("novasenha"), campo("ns",T("senha"),"","password"), async () => { const {error} = await sb.auth.updateUser({password:$("#ns").value}); if (error) return toast(error.message); return true; }), 600);
     const novo = s?.user || null;
-    if (novo?.id === user?.id) return;
+    if (novo && novo.id === user?.id){ // mesma conta do cache: troca pelo usuário completo e sincroniza uma vez
+      user = novo;
+      if (!sessaoOk){ sessaoOk = true; sincronizar(); }
+      return;
+    }
+    sessaoOk = !!novo;
+    if (!novo) limparCache();
     user = novo; pronto = false; tab = "inicio"; db = {metas:[],aportes:[],perfil:{ganho:0,percentual:20}}; fechar();
     if (canal){ sb.removeChannel(canal); canal=null; }
     render();
-    if (user){ carregar(); canal = sb.channel("rumo").on("postgres_changes",{event:"*",schema:"public"},carregar).subscribe(); }
+    if (user) sincronizar();
   }));
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && user) carregar(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && user && sessaoOk) carregar(); });
 } else if (cloud) toast(T("erro"));
 
 // instalação como aplicativo
