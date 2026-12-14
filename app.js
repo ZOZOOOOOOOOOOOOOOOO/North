@@ -11,7 +11,11 @@ const brl = n => Number(n||0).toLocaleString(lang,{style:"currency",currency:"BR
 const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const num = v => { v = String(v).replace(/[^\d.,]/g,""); if (v.includes(",")) v = v.replace(/\./g,"").replace(",","."); else if (!/^\d+\.\d{1,2}$/.test(v)) v = v.replace(/\./g,""); return Number(v)||0; };
 const uid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c/4).toString(16));
-function toast(m){ const t=$("#toast"); t.textContent=m; t.style.display="block"; clearTimeout(t.h); t.h=setTimeout(()=>t.style.display="none",3500); }
+function toast(m, desfazer){
+  const t=$("#toast"); t.textContent=m;
+  if (desfazer){ const b=document.createElement("button"); b.className="desf"; b.textContent=L3("Desfazer","Undo","Deshacer"); b.onclick=()=>{ clearTimeout(t.h); t.style.display="none"; desfazer(); }; t.append(b); }
+  t.style.display="block"; clearTimeout(t.h); t.h=setTimeout(()=>t.style.display="none", desfazer?7000:3500);
+}
 
 // ---------- dados ----------
 function salvarLocal(){ try{ localStorage.setItem("rumo", JSON.stringify(db)); }catch(e){} }
@@ -49,8 +53,35 @@ async function gravar(tabela, row){
   return true;
 }
 async function apagar(tabela, id){
-  if (cloud){ const {error} = await sb.from(tabela).delete().eq("id",id); if (error) return toast(T("erro")+": "+error.message); await carregar(); }
+  if (cloud){ const {error} = await sb.from(tabela).delete().eq("id",id); if (error){ toast(T("erro")+": "+error.message); return false; } await carregar(); }
   else { db[tabela] = db[tabela].filter(x=>x.id!==id); if (tabela==="metas") db.aportes = db.aportes.filter(a=>a.meta_id!==id); salvarLocal(); render(); }
+  return true;
+}
+async function restaurar(meta, aps){
+  if (cloud){
+    let r = await sb.from("metas").upsert(meta); if (r.error) return toast(T("erro")+": "+r.error.message);
+    if (aps.length){ r = await sb.from("aportes").upsert(aps); if (r.error) return toast(T("erro")+": "+r.error.message); }
+    await carregar();
+  } else { db.metas.push(meta); db.aportes.push(...aps); salvarLocal(); render(); }
+  toast(L3("Meta restaurada","Goal restored","Meta restaurada"));
+}
+function confirmarApagar(id){
+  const m = db.metas.find(x=>x.id===id); if (!m) return;
+  const n = db.aportes.filter(x=>x.meta_id===id).length;
+  mostrar(`<div class="aviso-apagar">${ic(LIXO)}<h2>${L3("Apagar","Delete","Borrar")} “${esc(m.nome)}”?</h2>
+    <p>${L3(`A meta${n?` e ${n>1?"os "+n+" depósitos":"o depósito"} dela serão apagados`:" será apagada"}. Você poderá desfazer logo depois.`,
+      `The goal${n?` and its ${n} deposit${n>1?"s":""} will be deleted`:" will be deleted"}. You can undo it right after.`,
+      `La meta${n?` y ${n>1?"sus "+n+" depósitos":"su depósito"} se borrarán`:" se borrará"}. Podrás deshacerlo justo después.`)}</p></div>
+    <button class="btn perigo" data-del="metas" data-id="${esc(id)}">${L3("Apagar meta","Delete goal","Borrar meta")}</button>
+    <button class="alt" data-acao="detalhe" data-id="${esc(id)}">${L3("Cancelar","Cancel","Cancelar")}</button>`, true);
+}
+async function apagarMeta(id, b){
+  const meta = db.metas.find(x=>x.id===id), aps = db.aportes.filter(x=>x.meta_id===id); if (!meta) return fechar();
+  const rotulo = b.textContent; b.disabled = true; b.textContent = L3("Apagando…","Deleting…","Borrando…");
+  let ok = false;
+  try{ ok = await apagar("metas", id); } catch(e){ toast(T("erro")); }
+  if (!ok){ b.disabled = false; b.textContent = rotulo; return; }
+  fechar(); toast(L3("Meta apagada","Goal deleted","Meta borrada"), () => restaurar(meta, aps));
 }
 
 // ---------- cálculos ----------
@@ -111,7 +142,7 @@ const seletor = () => `<label for="idioma">${T("idioma")}</label><select id="idi
 let modo = "entrar", teste = false, busca = "", aoSalvar;
 const COR = ["#eccde1","#d3dfd2","#f3f1a6","#cfd3f0","#ffffff"];
 const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const MAIS = "M12 3a9 9 0 100 18 9 9 0 000-18M12 8v8M8 12h8", OK = "M12 3a9 9 0 100 18 9 9 0 000-18M8 12l3 3 5-6", CAL = "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4";
+const LIXO = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6", MAIS = "M12 3a9 9 0 100 18 9 9 0 000-18M12 8v8M8 12h8", OK = "M12 3a9 9 0 100 18 9 9 0 000-18M8 12l3 3 5-6", CAL = "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4";
 const nome = () => db.perfil.nome || user?.user_metadata?.nome || "";
 const avatar = () => db.perfil.foto?.startsWith("data:image/") ? `<img src="${esc(db.perfil.foto)}" alt="" width="1024" height="1024" decoding="sync">` : esc((nome()||"?")[0].toUpperCase());
 const dia = d => d ? new Date(d+"T12:00").toLocaleDateString(lang) : "—";
@@ -263,13 +294,13 @@ function telaLogin(){
 // ---------- formulários ----------
 let saindo;
 const fechar = () => { const f=$("#sheet"); if (!f.classList.contains("on")) return; f.classList.add("out"); clearTimeout(saindo); saindo=setTimeout(()=>f.classList.remove("on","out"),220); };
-const mostrar = html => { clearTimeout(saindo); $("#sheet").classList.remove("out"); $("#form").innerHTML = html + `<button class="alt" data-acao="fechar">${T("fechar")}</button>`; $("#sheet").classList.add("on"); };
+const mostrar = (html, sem) => { clearTimeout(saindo); $("#sheet").classList.remove("out"); $("#form").innerHTML = html + (sem ? "" : `<button class="alt" data-acao="fechar">${T("fechar")}</button>`); $("#sheet").classList.add("on"); };
 const abrir = (titulo, campos, fn) => { aoSalvar = fn; mostrar(`<h2 style="margin-top:0">${titulo}</h2>${campos}<button class="btn" data-acao="salvar">${T("salvar")}</button>`); };
 const campo = (id,r,v="",tipo="text") => `<label for="${id}">${r}</label><input id="${id}" type="${tipo}" value="${esc(v)}">`;
 const perfil = mud => gravar("perfil",{...db.perfil, ...(cloud?{user_id:user.id}:{}), ...mud});
 function formMeta(m={}){
   const id = m.id || uid();
-  abrir(T(m.id?"editar":"nova"), campo("mnome",T("oque"),m.nome)+campo("alvo",T("quanto"),m.alvo)+campo("prazo",T("prazo"),m.prazo,"date")+`<div id="previa" aria-live="polite"></div>`, async () => {
+  abrir(T(m.id?"editar":"nova"), campo("mnome",T("oque"),m.nome)+campo("alvo",T("quanto"),m.alvo)+campo("prazo",T("prazo")+" · "+L3("opcional","optional","opcional"),m.prazo,"date")+`<div id="previa" aria-live="polite"></div>`, async () => {
     const n=$("#mnome").value.trim(), alvo=num($("#alvo").value);
     if (!n || !alvo) return toast(T("preencha"));
     const ok = await gravar("metas",{id, nome:n, alvo, prazo:$("#prazo").value||null});
@@ -311,7 +342,7 @@ function detalhe(id){
   const m = plano().metas.find(x=>x.id===id);
   mostrar(`<h2 style="margin-top:0">${esc(m.nome)}</h2><div class="value">${brl(m.falta)}</div><div class="bar"><i style="width:${m.pct}%"></i></div>${dica(m)}<button class="btn" data-acao="guardar" data-id="${esc(id)}">${T("add")}</button>
   ${db.aportes.filter(a=>a.meta_id===id).map(a=>`<div class="row line"><span>${dia(a.data)} · ${brl(a.valor)}</span><button data-del="aportes" data-id="${esc(a.id)}"><small>${T("apagar")}</small></button></div>`).join("")}
-  <button class="alt" data-acao="editar" data-id="${esc(id)}">${T("editar")}</button><button class="alt" data-del="metas" data-id="${esc(id)}">${T("apagar")}</button>`);
+  <button class="alt" data-acao="editar" data-id="${esc(id)}">${T("editar")}</button><button class="alt perigo" data-acao="apagarmeta" data-id="${esc(id)}">${ic(LIXO)}${T("apagar")}</button>`);
 }
 
 // ---------- ajuste da foto ----------
@@ -390,7 +421,10 @@ document.addEventListener("click", async e => {
   const {tab:t, meta, acao, del, id} = b.dataset;
   if (t) ir(t);
   else if (meta) detalhe(meta);
-  else if (del){ if (!b.dataset.ok){ b.dataset.ok=1; b.textContent=T("confirmar"); return; } fechar(); apagar(del,id); }
+  else if (del==="metas") apagarMeta(id, b);
+  else if (del){ if (!b.dataset.ok){ b.dataset.ok=1; b.textContent=T("confirmar"); b.classList.add("pede"); return; } fechar(); apagar(del,id); }
+  else if (acao==="apagarmeta") confirmarApagar(id);
+  else if (acao==="detalhe") detalhe(id);
   else if (acao==="nova") formMeta();
   else if (acao==="editar") formMeta(db.metas.find(m=>m.id===id));
   else if (acao==="guardar") formDep(id);

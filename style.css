@@ -33,6 +33,12 @@ small{color:var(--mut)}
 .btn{width:100%;border-radius:99px;padding:14px;background:#f4f4f4;color:#141414;font-weight:700;margin-top:10px}
 .alt{width:100%;padding:12px;border-radius:99px;background:#ffffff12;margin-top:8px}
 input,select,textarea{font-size:16px!important;width:100%;background:#111;border:1px solid #ffffff17;border-radius:16px;padding:13px;margin:5px 0 12px}
+input:not([type=range]):not([type=file]),select{height:50px;padding:0 14px;line-height:normal}
+select{-webkit-appearance:none;appearance:none;padding-right:40px;background:#111 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9a9a' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/20px}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;padding:0;min-height:1.4em}
+input[type=date]::-webkit-datetime-edit{padding:0}
+input[type=date]::-webkit-calendar-picker-indicator{opacity:.7;margin:0}
 input[type=range]{padding:0;border:0;accent-color:#d3dfd2}
 label{font-size:13px;color:var(--mut)}
 .login{max-width:420px;margin:auto}.login .hero{min-height:260px;display:flex;flex-direction:column;justify-content:space-between;margin-bottom:22px}
@@ -141,3 +147,14 @@ main:has(.entrada){max-width:1044px}
 #sheet{backdrop-filter:blur(8px)}
 #aviso{left:auto;right:20px;top:20px;translate:none;width:380px}
 }
+
+/* apagar meta */
+.perigo{color:#ff8f9b;background:#ff5a6a1f;display:flex;align-items:center;justify-content:center;gap:8px}
+.perigo svg{width:18px;height:18px}
+.btn.perigo{background:#ff5a6a;color:#fff}
+.pede{color:#ff8f9b}
+.aviso-apagar{text-align:center;padding:8px 4px 6px}
+.aviso-apagar>svg{width:34px;height:34px;color:#ff8f9b;margin:0 auto 4px;display:block}
+.aviso-apagar h2{margin:6px 0 8px}
+.aviso-apagar p{color:#c9c9c9}
+.desf{margin-left:14px;font-weight:700;color:#d6336c;padding:2px 4px}
