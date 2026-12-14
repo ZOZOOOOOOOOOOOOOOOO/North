@@ -15,7 +15,13 @@ function toast(m){ const t=$("#toast"); t.textContent=m; t.style.display="block"
 
 // ---------- dados ----------
 function salvarLocal(){ try{ localStorage.setItem("rumo", JSON.stringify(db)); }catch(e){} }
-async function carregar(){
+let carregando = null, recarregar = false;
+function carregar(){
+  if (carregando){ recarregar = true; return carregando; }
+  carregando = carregarAgora().finally(() => { carregando = null; if (recarregar){ recarregar = false; carregar(); } });
+  return carregando;
+}
+async function carregarAgora(){
   if (!cloud){ try{ db = JSON.parse(localStorage.getItem("rumo")) || db; }catch(e){} pronto = true; aplicar(); return render(); }
   const [m,a,p] = await Promise.all([
     sb.from("metas").select("*").order("created_at"),
@@ -27,9 +33,14 @@ async function carregar(){
 }
 async function gravar(tabela, row){
   if (cloud){
-    const {error} = await sb.from(tabela).upsert(row);
-    if (error){ toast(T("erro")+": "+error.message); return false; }
-    await carregar();
+    const ctl = new AbortController(), limite = setTimeout(() => ctl.abort(), 60000);
+    let error;
+    try{ ({error} = await sb.from(tabela).upsert(row).abortSignal(ctl.signal)); }
+    catch(e){ error = e; }
+    clearTimeout(limite);
+    if (error){ toast(ctl.signal.aborted ? T("demorou") : T("erro")+": "+(error.message||"")); return false; }
+    if (tabela === "perfil"){ db.perfil = row; render(); carregar(); } // mostra na hora; a sincronização segue em segundo plano
+    else await carregar();
   } else {
     if (tabela === "perfil") db.perfil = row;
     else { const i = db[tabela].findIndex(x=>x.id===row.id); i<0 ? db[tabela].push(row) : db[tabela][i]=row; }
@@ -83,7 +94,7 @@ meuganho:["Meu ganho","My income","Mi ingreso"],aviso:["Os prazos pedem mais que
 nome:["Nome","Name","Nombre"],email:["E-mail","Email","Correo"],senha:["Senha (mínimo 6)","Password (min. 6)","Contraseña (mín. 6)"],novasenha:["Nova senha","New password","Nueva contraseña"],
 entrar:["Entrar","Sign in","Entrar"],criar:["Criar conta","Create account","Crear cuenta"],esqueci:["Esqueci a senha","Forgot password","Olvidé la contraseña"],
 teste:["Testar sem conta","Try without account","Probar sin cuenta"],lema:["Seu próximo objetivo começa aqui.","Your next goal starts here.","Tu próxima meta empieza aquí."],
-foto:["Trocar foto","Change photo","Cambiar foto"],idioma:["Idioma","Language","Idioma"],sair:["Sair","Sign out","Salir"],salvar:["Salvar","Save","Guardar"],fechar:["Fechar","Close","Cerrar"],
+foto:["Trocar foto","Change photo","Cambiar foto"],idioma:["Idioma","Language","Idioma"],sair:["Sair","Sign out","Salir"],salvar:["Salvar","Save","Guardar"],fechar:["Fechar","Close","Cerrar"],salvando:["Salvando…","Saving…","Guardando…"],demorou:["A internet está lenta. Tente de novo.","The connection is slow. Try again.","La conexión está lenta. Inténtalo de nuevo."],
 editar:["Editar","Edit","Editar"],apagar:["Apagar","Delete","Borrar"],confirmar:["Confirmar?","Confirm?","¿Confirmar?"],quanto:["Valor (R$)","Amount (R$)","Importe (R$)"],data:["Data","Date","Fecha"],
 oque:["O que você quer alcançar?","What do you want to reach?","¿Qué quieres lograr?"],preencha:["Preencha os campos.","Fill in the fields.","Completa los campos."],
 erro:["Algo deu errado","Something went wrong","Algo salió mal"],ajustar:["Ajustar foto","Adjust photo","Ajustar foto"],zoom:["Zoom","Zoom","Zoom"],arraste:["Arraste para posicionar. Use o controle ou dois dedos para aproximar.","Drag to position. Use the slider or two fingers to zoom.","Arrastra para posicionar. Usa el control o dos dedos para acercar."],
@@ -319,7 +330,8 @@ async function ajustarFoto(src, inicio={z:1,x:0,y:0}){
     const s = document.createElement("canvas"); s.width = s.height = S;
     const sc = s.getContext("2d"); sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high";
     sc.fillStyle = "#111"; sc.fillRect(0,0,S,S); sc.drawImage(img,(S-w)/2+x*k,(S-h)/2+y*k,w,h);
-    const corte = s.toDataURL("image/jpeg",.93);
+    let q = .93, corte = s.toDataURL("image/jpeg",q);
+    while (corte.length > 450*1024 && q > .6){ q -= .07; corte = s.toDataURL("image/jpeg",q); } // evita envio pesado em rede lenta
     const ok = await perfil({foto:corte});
     if (ok) guardar(chaveFoto(), JSON.stringify({src,z,x,y,corte}));
     return ok;
@@ -385,7 +397,13 @@ document.addEventListener("click", async e => {
   else if (acao==="ganho") formGanho();
   else if (acao==="fechar") fechar();
   else if (acao==="ajustar"){ const f = fotoOriginal(); ajustarFoto(f.src, f).catch(()=>toast(T("erro"))); }
-  else if (acao==="salvar"){ b.disabled=true; if (await aoSalvar()) fechar(); b.disabled=false; }
+  else if (acao==="salvar"){
+    if (b.disabled) return;
+    const rotulo = b.textContent; b.disabled = true; b.textContent = T("salvando");
+    try{ if (await aoSalvar()) fechar(); }
+    catch(err){ console.error(err); toast(T("erro")+(err?.message ? ": "+err.message : "")); }
+    finally{ b.disabled = false; b.textContent = rotulo; }
+  }
   else if (acao==="perfil") { if (await perfil({nome:$("#nome").value.trim(), idioma:lang})) toast("OK"); }
   else if (acao==="trocar"){ modo = modo==="entrar"?"criar":"entrar"; telaLogin(); }
   else if (acao==="teste"){ teste=true; carregar(); }
