@@ -221,3 +221,6 @@ if (sb){
   }));
   document.addEventListener("visibilitychange", () => { if (!document.hidden && user) carregar(); });
 } else if (cloud) toast(T("erro"));
+
+// instalação como aplicativo
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
