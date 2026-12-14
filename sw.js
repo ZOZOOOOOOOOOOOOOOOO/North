@@ -1,5 +1,5 @@
 // Busca sempre a versão nova; usa a cópia salva só quando estiver sem internet
-const CACHE = "north-v6";
+const CACHE = "north-v7";
 const ARQUIVOS = ["/", "/index.html", "/style.css", "/app.js", "/config.js"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS))); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));

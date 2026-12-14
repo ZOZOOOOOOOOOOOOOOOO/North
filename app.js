@@ -118,20 +118,47 @@ function analisar(m){
   const outras = P.metas.filter(x => x.id!==m.id && x.falta);
   const falta = Math.max(0, m.alvo - (P.metas.find(x=>x.id===m.id)?.tem || 0));
   const usado = outras.reduce((s,x)=>s+(x.meses?x.separar:0),0), livre = Math.max(0, P.reserva-usado);
-  const pc = v => Math.ceil(v/g*100 - 1e-9), R = v => `<b>${brl(v)}</b>`;
-  if (!falta) return {cor:"ok", txt:L3("Meta concluída. Parabéns!","Goal reached. Congratulations!","Meta cumplida. ¡Felicidades!")};
-  if (m.prazo && m.prazo < hoje()) return {cor:"alerta", txt:L3(`A data limite já passou. Escolha uma nova data; ainda faltam ${R(falta)}.`,`The deadline has passed. Pick a new date; ${R(falta)} still to go.`,`La fecha límite ya pasó. Elige otra; todavía faltan ${R(falta)}.`)};
+  const pc = v => Math.ceil(v/g*100 - 1e-9), atual = db.perfil.percentual;
+  if (!falta) return {cor:"ok", selo:L3("Meta concluída","Goal reached","Meta cumplida"), frase:L3("Parabéns, você chegou lá!","Congratulations, you made it!","¡Felicidades, lo lograste!"), falta};
+  if (m.prazo && m.prazo < hoje()) return {cor:"alerta", selo:L3("Prazo vencido","Deadline passed","Plazo vencido"), frase:L3("Escolha uma nova data para essa meta.","Pick a new date for this goal.","Elige una nueva fecha para esta meta."), falta};
   const meses = m.prazo ? mesesAte(m.prazo) : 0, preciso = meses ? falta/meses : 0;
-  if (!g) return {cor:"atencao", txt:(meses ? L3(`Separe ${R(preciso)} por mês para chegar no prazo. `,`Set aside ${R(preciso)} a month to meet the deadline. `,`Aparta ${R(preciso)} al mes para llegar a tiempo. `) : "") + T("semganho")};
-  if (meses && preciso <= livre+.01) return {cor:"ok", txt:L3(`Invista ${R(preciso)} por mês (${pc(preciso)}% do seu ganho). Cabe na sua reserva e você chega no prazo.`,`Invest ${R(preciso)} a month (${pc(preciso)}% of your income). It fits your budget and you meet the deadline.`,`Invierte ${R(preciso)} al mes (${pc(preciso)}% de tu ingreso). Cabe en tu reserva y llegas a tiempo.`)};
-  if (meses && pc(preciso+usado) <= 30) return {cor:"atencao", txt:L3(`Invista ${R(preciso)} por mês. Para caber, aumente sua reserva para ${pc(preciso+usado)}% do ganho.`,`Invest ${R(preciso)} a month. To fit it, raise your budget to ${pc(preciso+usado)}% of income.`,`Invierte ${R(preciso)} al mes. Para que quepa, sube tu reserva al ${pc(preciso+usado)}% del ingreso.`)};
+  if (!g) return {cor:"atencao", selo:L3("Falta o seu ganho","Income missing","Falta tu ingreso"), valor:preciso, n:meses, falta, frase:L3("Informe quanto você ganha para saber se cabe no seu mês.","Add your income to see if it fits your month.","Indica cuánto ganas para saber si cabe en tu mes.")};
+  if (meses && preciso <= livre+.01) return {cor:"ok", selo:L3("Cabe no seu mês","Fits your month","Cabe en tu mes"), valor:preciso, n:meses, falta, frase:L3(`É ${pc(preciso)}% do seu ganho. Guardando esse valor, você chega no prazo.`,`That is ${pc(preciso)}% of your income. Save it and you meet the deadline.`,`Es el ${pc(preciso)}% de tu ingreso. Ahorrándolo llegas a tiempo.`)};
+  if (meses && pc(preciso+usado) <= 30) return {cor:"atencao", selo:L3("Precisa de um ajuste","Needs a tweak","Necesita un ajuste"), valor:preciso, n:meses, falta, frase:L3(`Aumente sua reserva de ${atual}% para ${pc(preciso+usado)}% do ganho.`,`Raise your budget from ${atual}% to ${pc(preciso+usado)}% of income.`,`Sube tu reserva del ${atual}% al ${pc(preciso+usado)}% del ingreso.`)};
   const parte = meses ? livre : livre/(outras.filter(x=>!x.meses).length+1);
   const valor = Math.min(falta, parte >= g*.05 ? parte : g*.1), n = Math.ceil(falta/valor);
-  const extra = valor > livre+.01 ? L3(` Sua reserva atual já está comprometida, então ajuste-a para ${pc(valor+usado)}%.`,` Your current budget is already committed, so raise it to ${pc(valor+usado)}%.`,` Tu reserva actual ya está comprometida; súbela al ${pc(valor+usado)}%.`) : "";
-  if (meses) return {cor:"alerta", txt:L3(`No prazo atual seriam ${R(preciso)} por mês (${pc(preciso)}% do ganho), o que aperta demais. Recomendo ${R(valor)} por mês e mudar o prazo para ${mesAno(n)}.`,`The current deadline needs ${R(preciso)} a month (${pc(preciso)}% of income), which is too tight. I suggest ${R(valor)} a month and moving the deadline to ${mesAno(n)}.`,`El plazo actual exige ${R(preciso)} al mes (${pc(preciso)}% del ingreso), demasiado. Recomiendo ${R(valor)} al mes y mover el plazo a ${mesAno(n)}.`) + extra};
-  return {cor:"ok", txt:L3(`Invista ${R(valor)} por mês: você alcança essa meta em ${n} ${n>1?"meses":"mês"} (${mesAno(n)}).`,`Invest ${R(valor)} a month: you reach this goal in ${n} ${n>1?"months":"month"} (${mesAno(n)}).`,`Invierte ${R(valor)} al mes: alcanzas la meta en ${n} ${n>1?"meses":"mes"} (${mesAno(n)}).`) + extra};
+  const ajuste = valor > livre+.01 ? L3(` Ajuste sua reserva para ${pc(valor+usado)}%.`,` Set your budget to ${pc(valor+usado)}%.`,` Ajusta tu reserva al ${pc(valor+usado)}%.`) : "";
+  if (meses) return {cor:"alerta", selo:L3("Prazo apertado","Tight deadline","Plazo ajustado"), valor, n, falta, frase:L3(`Mude o prazo para ${mesAno(n)}. Na data atual seriam ${brl(preciso)} por mês.`,`Move the deadline to ${mesAno(n)}. The current date would need ${brl(preciso)} a month.`,`Mueve el plazo a ${mesAno(n)}. Con la fecha actual serían ${brl(preciso)} al mes.`) + ajuste};
+  return {cor:"ok", selo:L3("Plano sugerido","Suggested plan","Plan sugerido"), valor, n, falta, frase:L3("Guardando esse valor todo mês, você alcança a meta.","Save this every month and you reach the goal.","Ahorrando esto cada mes alcanzas la meta.") + ajuste};
 }
-const dica = (m, titulo) => { const a = analisar(m); return `<div class="rec ${a.cor}"><small>${esc(titulo||T("rec"))}</small><p>${a.txt}</p></div>`; };
+const porMes = () => L3("por mês","a month","al mes");
+const dica = (m, titulo) => {
+  const a = analisar(m), dado = (r,v) => `<span><small>${r}</small><b>${v}</b></span>`;
+  const fim = a.n ? new Date(new Date().getFullYear(), new Date().getMonth()+a.n, 1) : null;
+  return `<div class="rec ${a.cor}"><div class="row"><strong>${esc(titulo||T("rec"))}</strong><em>${a.selo}</em></div>
+    ${a.valor ? `<div class="quanto">${brl(a.valor)} <span>${porMes()}</span></div>` : ""}<p>${a.frase}</p>
+    ${a.falta ? `<div class="dados">${dado(L3("Faltam","Left","Faltan"), brl(a.falta))}${a.n ? dado(L3("Durante","For","Durante"), `${a.n} ${a.n>1?L3("meses","months","meses"):L3("mês","month","mes")}`) + dado(L3("Até","Until","Hasta"), fim.toLocaleDateString(lang,{month:"short",year:"numeric"})) : ""}</div>` : ""}</div>`;
+};
+
+// ---------- notificação ----------
+const fecharAviso = () => { const n = $("#aviso"); clearTimeout(n.t); n.classList.remove("on"); };
+function notificar(id){
+  const m = db.metas.find(x=>x.id===id); if (!m) return;
+  const a = analisar(m), n = $("#aviso");
+  n.innerHTML = `<button class="abrir" data-abrir="${esc(id)}"><img src="icon-192.png?v=5" alt=""><span><small>North · ${L3("agora","now","ahora")}</small>
+    <strong>${a.valor ? `${L3("Guarde","Save","Ahorra")} ${brl(a.valor)} ${porMes()}` : a.selo}</strong><span>${esc(m.nome)}: ${a.valor ? a.selo.toLowerCase() : a.frase}</span><u>${L3("Toque para ver","Tap to view","Toca para ver")}</u></span></button>
+    <button class="x" aria-label="${T("fechar")}">×</button>`;
+  n.className = a.cor; void n.offsetWidth; n.classList.add("on");
+  clearTimeout(n.t); n.t = setTimeout(fecharAviso, 9000);
+}
+let puxao = null;
+$("#aviso").addEventListener("pointerdown", e => puxao = e.clientY);
+$("#aviso").addEventListener("pointerup", e => { if (puxao!==null && puxao-e.clientY > 24) fecharAviso(); puxao = null; });
+$("#aviso").addEventListener("click", e => {
+  const alvo = e.target.closest("button"); if (!alvo) return;
+  e.stopPropagation(); fecharAviso();
+  if (alvo.dataset.abrir) recomendar(alvo.dataset.abrir);
+});
 
 // ---------- abas ----------
 const ABAS = ["inicio","metas","plano","conta"];
@@ -140,7 +167,7 @@ function marcar(i = ABAS.indexOf(tab)){
   n.querySelectorAll("button").forEach((b,k) => { b.classList.toggle("ativa", k===Math.round(i)); b.setAttribute("aria-current", k===Math.round(i) ? "page" : "false"); b.querySelector("small").textContent = T(ABAS[k]); });
 }
 function ir(t){
-  const de = ABAS.indexOf(tab), para = ABAS.indexOf(t); tab = t; fechar(); render();
+  const de = ABAS.indexOf(tab), para = ABAS.indexOf(t); tab = t; fechar(); fecharAviso(); render();
   if (de !== para){ scrollTo(0,0); entrar(para>de ? 1 : -1); }
 }
 
@@ -154,7 +181,7 @@ function render(){
   const destaque = P => {
     if (!db.perfil.ganho) return `<button class="card" data-acao="ganho"><strong>${T("meuganho")}</strong><br><small>${T("semganho")}</small></button>`;
     const m = P.metas.filter(m=>m.falta).sort((a,b)=>(a.prazo||"9999").localeCompare(b.prazo||"9999"))[0];
-    return m ? dica(m, T("rec")+": "+m.nome) : "";
+    return m ? dica(m, m.nome) : "";
   };
   const tile = (acao,d,a,b,c) => `<button ${acao} style="color:${c}">${ic(d)}<span><small>${a}</small><br>${b}</span></button>`;
   const telas = {
@@ -196,8 +223,9 @@ function formMeta(m={}){
   abrir(T(m.id?"editar":"nova"), campo("mnome",T("oque"),m.nome)+campo("alvo",T("quanto"),m.alvo)+campo("prazo",T("prazo"),m.prazo,"date")+`<div id="previa" aria-live="polite"></div>`, async () => {
     const n=$("#mnome").value.trim(), alvo=num($("#alvo").value);
     if (!n || !alvo) return toast(T("preencha"));
-    if (await gravar("metas",{id, nome:n, alvo, prazo:$("#prazo").value||null})) recomendar(id);
-    return false; });
+    const ok = await gravar("metas",{id, nome:n, alvo, prazo:$("#prazo").value||null});
+    if (ok) notificar(id);
+    return ok; });
   $("#alvo").inputMode = "decimal";
   const ver = () => { const alvo = num($("#alvo").value); $("#previa").innerHTML = alvo ? dica({id, alvo, prazo:$("#prazo").value}) : ""; };
   $("#alvo").oninput = $("#prazo").oninput = ver; ver();
